@@ -1,0 +1,640 @@
+/**
+ * options.css — 选项页布局（Warm Paper：居中纸面 sheet + 左次级纸面侧栏）
+ * 结构：body --nws-bg 上居中 1040px sheet（左右 1px line 描边），
+ * 侧栏 220px --nws-surface-2，主区 padding 28px 32px、内容 max-width 720px。
+ * <900px 侧栏变顶部区域，nav 横向滚动。
+ */
+
+body.nws-options-body {
+    margin: 0;
+    background: var(--nws-bg);
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-md);
+}
+
+.nws-options-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    max-width: 1040px;
+    min-height: 100vh;
+    margin: 0 auto;
+    background: var(--nws-surface);
+    border-left: 1px solid var(--nws-line);
+    border-right: 1px solid var(--nws-line);
+    align-items: start;
+}
+
+/* ===== 侧栏 ===== */
+.nws-options-sidebar {
+    position: sticky;
+    top: 0;
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-4);
+    padding: 18px 14px;
+    background: var(--nws-surface-2);
+    border-right: 1px solid var(--nws-line);
+}
+
+.nws-options-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 16px;
+    border-bottom: 1px solid var(--nws-line);
+}
+
+.nws-options-brand-text {
+    min-width: 0;
+}
+
+.nws-options-brand-name {
+    margin: 0;
+    font-family: var(--nws-font-serif);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+}
+
+.nws-options-brand-subtitle {
+    margin: 2px 0 0;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    color: var(--nws-ink-2);
+}
+
+.nws-options-nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-4);
+    min-width: 0;
+}
+
+.nws-options-nav-group {
+    margin: 0;
+}
+
+.nws-options-nav-group-label {
+    display: block;
+    margin: 0 8px 6px;
+    padding: 0;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--nws-ink-2);
+}
+
+.nws-options-nav-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.nws-options-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--nws-radius-md);
+    background: transparent;
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        border-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-options-nav-item .nws-icon-sm {
+    color: var(--nws-ink-2);
+    flex: 0 0 auto;
+}
+
+.nws-options-nav-item:hover {
+    background: var(--nws-line);
+    color: var(--nws-ink);
+}
+
+.nws-options-nav-item.active,
+.nws-options-nav-item[aria-current="page"] {
+    background: var(--nws-surface);
+    border-color: var(--nws-line);
+    font-weight: 600;
+    color: var(--nws-accent);
+    box-shadow: var(--nws-shadow-sm);
+}
+
+.nws-options-nav-item.active .nws-icon-sm,
+.nws-options-nav-item[aria-current="page"] .nws-icon-sm {
+    color: var(--nws-accent);
+}
+
+.nws-options-nav-item:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
+}
+
+.nws-options-sidebar-footer {
+    margin-top: auto;
+    padding: 10px 8px 0;
+    border-top: 1px solid var(--nws-line);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    color: var(--nws-ink-2);
+}
+
+/* ===== 内容区 ===== */
+.nws-options-main {
+    min-width: 0;
+    width: 100%;
+    padding: 28px 32px;
+}
+
+.nws-options-section {
+    display: none;
+    max-width: 720px;
+}
+
+.nws-options-section.active {
+    display: block;
+}
+
+.nws-options-section-header {
+    margin-bottom: var(--nws-space-4);
+}
+
+.nws-options-section-title {
+    margin: 0 0 5px;
+    font-family: var(--nws-font-serif);
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+}
+
+.nws-options-section-desc {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--nws-ink-2);
+    line-height: 1.5;
+}
+
+/* ===== 卡片与设置行 ===== */
+.nws-options-card {
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface-2);
+    padding: 2px var(--nws-space-4);
+    margin-bottom: var(--nws-space-4);
+}
+
+.nws-options-card .nws-row {
+    border-bottom: none;
+    padding: 13px 0;
+}
+
+.nws-options-card .nws-row + .nws-row {
+    border-top: 1px solid var(--nws-line);
+}
+
+.nws-options-card-footer {
+    display: flex;
+    align-items: center;
+    gap: var(--nws-space-3);
+    padding: var(--nws-space-4) 0;
+    margin-top: 0;
+    border-top: none;
+}
+
+.nws-options-save-note {
+    margin: 0;
+    font-size: 11px;
+    color: var(--nws-ink-2);
+}
+
+.nws-options-card-footer .nws-btn {
+    margin-left: auto;
+}
+
+/* 行内控件统一宽度：select/stepper 右对齐 */
+.nws-options-control {
+    flex-shrink: 0;
+    width: 220px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+/* 并发数量步进器 */
+.nws-options-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface);
+    overflow: hidden;
+    flex: 0 0 auto;
+    box-shadow: var(--nws-shadow-sm);
+}
+
+.nws-options-stepper-btn {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-options-stepper-btn:hover {
+    background: var(--nws-surface-2);
+}
+
+.nws-options-stepper-btn:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: -2px;
+}
+
+.nws-options-stepper-value {
+    width: 38px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-left: 1px solid var(--nws-line);
+    border-right: 1px solid var(--nws-line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: 13px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+}
+
+.nws-options-stepper-value::-webkit-inner-spin-button,
+.nws-options-stepper-value::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.nws-options-stepper-value:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: -2px;
+}
+
+/* 黑名单：输入 + 按钮 */
+.nws-options-add-group {
+    display: flex;
+    align-items: center;
+    gap: var(--nws-space-2);
+    flex-shrink: 0;
+    width: 320px;
+}
+
+/* 堆叠行（列表类） */
+.nws-options-row-stacked {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nws-space-2);
+}
+
+.nws-options-blacklist {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 var(--nws-space-2);
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-2);
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.nws-options-blacklist-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nws-space-2);
+    min-height: 32px;
+    padding: var(--nws-space-1) var(--nws-space-3);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface);
+    font-size: var(--nws-font-size-sm);
+    color: var(--nws-ink);
+}
+
+.nws-options-blacklist-item-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nws-options-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border: none;
+    border-radius: var(--nws-radius-sm);
+    background: transparent;
+    color: var(--nws-ink-2);
+    cursor: pointer;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-options-icon-btn:hover {
+    background: var(--nws-danger-soft);
+    color: var(--nws-danger);
+}
+
+.nws-options-icon-btn:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
+}
+
+/* ===== AI 模型列表 ===== */
+.nws-options-model-list {
+    list-style: none;
+    margin: 0 0 var(--nws-space-4);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-2);
+}
+
+.nws-options-model-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nws-space-3);
+    padding: var(--nws-space-3);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface-2);
+}
+
+.nws-options-model-info {
+    min-width: 0;
+}
+
+.nws-options-model-name {
+    font-size: var(--nws-font-size-sm);
+    font-weight: 600;
+    color: var(--nws-ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.nws-options-model-details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--nws-space-2);
+    margin-top: 2px;
+    font-size: var(--nws-font-size-xs);
+    color: var(--nws-ink-2);
+}
+
+.nws-options-model-detail {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nws-space-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 280px;
+}
+
+.nws-options-model-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--nws-space-1);
+    flex-shrink: 0;
+}
+
+.nws-options-icon-btn-edit:hover {
+    background: var(--nws-accent-soft);
+    color: var(--nws-accent);
+}
+
+/* ===== AI 模型表单 ===== */
+.nws-options-model-form {
+    display: none;
+    padding: var(--nws-space-4);
+    margin-bottom: var(--nws-space-4);
+}
+
+.nws-options-model-form.show {
+    display: block;
+}
+
+.nws-options-model-form .nws-field + .nws-field {
+    margin-top: var(--nws-space-3);
+}
+
+.nws-options-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--nws-space-2);
+    margin-top: var(--nws-space-4);
+}
+
+.nws-options-add-btn {
+    width: 100%;
+    border: 1px dashed var(--nws-accent);
+    color: var(--nws-accent);
+    background: transparent;
+}
+
+.nws-options-add-btn:hover {
+    background: var(--nws-accent-soft);
+    color: var(--nws-accent);
+    border-color: var(--nws-accent);
+}
+
+.nws-options-empty {
+    padding: var(--nws-space-6) var(--nws-space-4);
+    border: 1px dashed var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    text-align: center;
+    font-size: var(--nws-font-size-sm);
+    color: var(--nws-ink-2);
+}
+
+.nws-options-blacklist-empty {
+    padding: var(--nws-space-4);
+    border: 1px dashed var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    text-align: center;
+    font-size: var(--nws-font-size-sm);
+    color: var(--nws-ink-2);
+}
+
+/* ===== 关于 ===== */
+.nws-options-link {
+    text-decoration: none;
+}
+
+/* 侧栏版本号：与导航分组标签同级的次级墨色，保证可读对比 */
+#options-sidebar-version {
+    color: var(--nws-ink-2);
+}
+
+/* 关于页版本徽章：覆盖通用 .nws-badge 的陶土软底，改为纸面芯片样式 */
+#about-version {
+    background: var(--nws-surface-2);
+    color: var(--nws-ink);
+    border: 1px solid var(--nws-line);
+}
+
+/* ===== Toast（暖纸 mono 底色 + 语义左边条） ===== */
+#toast {
+    position: fixed;
+    right: var(--nws-space-4);
+    bottom: var(--nws-space-4);
+    z-index: var(--nws-z-toast);
+    display: none;
+    align-items: center;
+    gap: var(--nws-space-2);
+    max-width: 360px;
+    padding: var(--nws-space-3) var(--nws-space-4);
+    border-radius: var(--nws-radius-sm);
+    border-left: 3px solid var(--nws-ink-2);
+    background: var(--nws-mono-bg);
+    color: var(--nws-mono-fg);
+    line-height: 1.5;
+    font-size: var(--nws-font-size-sm);
+    box-shadow: var(--nws-shadow-md);
+    animation: nws-options-toast-in var(--nws-duration-base) var(--nws-ease-out);
+}
+
+#toast.show {
+    display: flex;
+}
+
+#toast.success {
+    border-left-color: var(--nws-ok);
+}
+
+#toast.error {
+    border-left-color: var(--nws-danger);
+}
+
+.nws-toast-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.nws-toast-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+#toast.success .nws-toast-icon {
+    color: var(--nws-ok);
+}
+
+#toast.error .nws-toast-icon {
+    color: var(--nws-danger);
+}
+
+@keyframes nws-options-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ===== 响应式：<900px 侧栏变顶部区域 ===== */
+@media (max-width: 900px) {
+    .nws-options-layout {
+        grid-template-columns: 1fr;
+        min-height: 0;
+        border-left: none;
+        border-right: none;
+    }
+
+    .nws-options-sidebar {
+        position: static;
+        align-self: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--nws-line);
+        gap: var(--nws-space-2);
+    }
+
+    .nws-options-sidebar-footer {
+        margin-top: 0;
+        padding: 8px 8px 0;
+    }
+
+    .nws-options-nav {
+        flex-direction: row;
+        align-items: flex-start;
+        gap: var(--nws-space-4);
+        overflow-x: auto;
+        padding-bottom: var(--nws-space-1);
+    }
+
+    .nws-options-nav-group {
+        flex-shrink: 0;
+    }
+
+    .nws-options-nav-list {
+        flex-direction: row;
+    }
+
+    .nws-options-nav-item {
+        width: auto;
+        white-space: nowrap;
+    }
+
+    .nws-options-main {
+        padding: 18px;
+    }
+
+    .nws-options-section {
+        max-width: none;
+    }
+
+    .nws-options-control,
+    .nws-options-add-group {
+        width: min(220px, 45vw);
+    }
+
+    .nws-row {
+        flex-wrap: wrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #toast {
+        animation: none;
+    }
+}

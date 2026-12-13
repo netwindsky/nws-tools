@@ -1,23 +1,55 @@
 (function() {
     'use strict';
 
+    const NOT_CONFIGURED_FALLBACK = '未配置总结模型，请在设置中选择 AI 模型';
+    const notConfiguredMessage = () => {
+        const value = window.I18nService?.t
+            ? window.I18nService.t('summary_not_configured', null, NOT_CONFIGURED_FALLBACK)
+            : NOT_CONFIGURED_FALLBACK;
+        return value || NOT_CONFIGURED_FALLBACK;
+    };
+
     class SummaryService {
         constructor(options = {}) {
             this.getConfig = typeof options.getConfig === 'function' ? options.getConfig : () => ({});
+            this.refreshConfig = typeof options.refreshConfig === 'function' ? options.refreshConfig : null;
         }
 
         async callOllama(messages, model, onStream = null) {
-            const config = this.getConfig();
-            const targetModel = model || config.defaultModel;
-            const endpoint = config.ollamaEndpoint || 'http://localhost:11434/v1/chat/completions';
+            const config = this.getConfig() || {};
+            const endpoint = String(config.ollamaEndpoint || '').trim();
+            const targetModel = String(model || '').trim() || String(config.defaultModel || '').trim();
             const useStream = onStream !== null;
-            
+
+            if (!endpoint || !targetModel) {
+                // 配置为空时先刷新一次（模块层请求前已刷新过，此处为最后兜底；每次调用最多刷新一次）
+                if (this.refreshConfig) {
+                    try {
+                        await this.refreshConfig();
+                    } catch (error) {
+                        console.warn('[SummaryService] 刷新模型配置失败:', error);
+                    }
+                    const refreshed = this.getConfig() || {};
+                    if (!endpoint && String(refreshed.ollamaEndpoint || '').trim()) {
+                        return await this.callOllama(messages, model, onStream);
+                    }
+                }
+
+                const error = new Error(notConfiguredMessage());
+                error.code = 'SUMMARY_NOT_CONFIGURED';
+                throw error;
+            }
+
             console.log('[SummaryService] 调用 Ollama:', { endpoint, model: targetModel, stream: useStream });
-            
+
+            const headers = (window.AIModelConfig && typeof window.AIModelConfig.getHeaders === 'function')
+                ? window.AIModelConfig.getHeaders(config.apiKey)
+                : { 'Content-Type': 'application/json' };
+
             try {
                 const response = await fetch(endpoint, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: headers || { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         model: targetModel,
                         messages: messages,

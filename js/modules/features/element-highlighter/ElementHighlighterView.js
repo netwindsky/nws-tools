@@ -1,6 +1,11 @@
 (function() {
     'use strict';
 
+    const t = (key, placeholders, fallback) => {
+        const value = window.I18nService?.t ? window.I18nService.t(key, placeholders, fallback) : fallback;
+        return value || fallback || key;
+    };
+
     class ElementHighlighterView {
         constructor(options = {}) {
             this.getConfig = typeof options.getConfig === 'function' ? options.getConfig : () => ({});
@@ -105,7 +110,7 @@
                 'border', 'background-color', 'color', 'font-size', 'font-family'
             ];
 
-            let styleHtml = '<div class="nws-style-title">计算样式</div>';
+            let styleHtml = `<div class="nws-style-title">${t('highlight_computed_style', null, '计算样式')}</div>`;
             importantStyles.forEach(prop => {
                 const value = computedStyle.getPropertyValue(prop);
                 if (value && value !== 'none' && value !== 'auto') {
@@ -165,7 +170,7 @@
             const copySelectorBtn = document.createElement('button');
             copySelectorBtn.innerHTML = `
                 <svg style="width:14px;height:14px;vertical-align:middle;margin-right:8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                复制选择器
+                ${t('highlight_btn_copy_selector', null, '复制选择器')}
             `;
             copySelectorBtn.onclick = () => {
                 this.onCopySelector();
@@ -175,7 +180,7 @@
             const copyStyleBtn = document.createElement('button');
             copyStyleBtn.innerHTML = `
                 <svg style="width:14px;height:14px;vertical-align:middle;margin-right:8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect></svg>
-                复制计算样式
+                ${t('highlight_btn_copy_style', null, '复制计算样式')}
             `;
             copyStyleBtn.onclick = () => {
                 this.onCopyStyle();
@@ -185,7 +190,7 @@
             const saveMdBtn = document.createElement('button');
             saveMdBtn.innerHTML = `
                 <svg style="width:14px;height:14px;vertical-align:middle;margin-right:8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
-                保存为 Markdown
+                ${t('highlight_btn_save_markdown', null, '保存为 Markdown')}
             `;
             saveMdBtn.onclick = () => {
                 this.onSaveAsMD();
@@ -195,7 +200,7 @@
             const convertVueBtn = document.createElement('button');
             convertVueBtn.innerHTML = `
                 <svg style="width:14px;height:14px;vertical-align:middle;margin-right:8px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
-                转换为 Vue 组件
+                ${t('highlight_btn_convert_vue', null, '转换为 Vue 组件')}
             `;
             convertVueBtn.onclick = () => {
                 this.onConvertToVue();
@@ -233,42 +238,44 @@
                     background: ${config.highlightColor}20;
                     pointer-events: none;
                     z-index: 9999;
-                    transition: all 0.2s ease;
+                    transition: border-color 0.2s ease;
                 }
                 
                 .nws-element-highlight.active {
-                    box-shadow: 0 0 10px ${config.highlightColor}40;
+                    outline: 2px solid ${config.highlightColor};
+                    outline-offset: 2px;
                 }
                 
                 .nws-tooltip {
                     position: absolute;
-                    background: #333;
-                    color: white;
+                    background: var(--nws-surface);
+                    color: var(--nws-ink);
                     padding: 8px 12px;
-                    border-radius: 6px;
+                    border-radius: var(--nws-radius-md);
                     font-size: 12px;
-                    font-family: monospace;
+                    font-family: var(--nws-font-mono);
                     z-index: 10000;
                     max-width: 300px;
                     word-wrap: break-word;
-                    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                    border: 1px solid var(--nws-border);
+                    box-shadow: var(--nws-shadow-sm);
                     pointer-events: none;
                 }
                 
                 .nws-tooltip-tag {
-                    color: #4CAF50;
+                    color: var(--nws-accent);
                     font-weight: bold;
                     margin-bottom: 4px;
                 }
                 
                 .nws-tooltip-path {
-                    color: #2196F3;
+                    color: var(--nws-ink-2);
                     font-size: 11px;
                     margin-bottom: 4px;
                 }
                 
                 .nws-tooltip-text {
-                    color: #FFC107;
+                    color: var(--nws-ink-2);
                     font-style: italic;
                 }
                 
@@ -281,41 +288,47 @@
                 
                 .nws-action-btn {
                     background: ${config.highlightColor};
-                    color: white;
+                    color: #ffffff;
                     border: none;
                     padding: 6px 10px;
-                    border-radius: 4px;
+                    border-radius: var(--nws-radius-sm);
                     font-size: 11px;
                     cursor: pointer;
-                    transition: all 0.2s ease;
+                    transition: opacity 0.2s ease;
                     white-space: nowrap;
                 }
                 
                 .nws-action-btn:hover {
                     opacity: 0.8;
-                    transform: translateY(-1px);
                 }
                 
                 .nws-style-info {
                     position: absolute;
-                    background: white;
-                    border: 1px solid #ddd;
-                    border-radius: 8px;
+                    background: var(--nws-surface);
+                    color: var(--nws-ink);
+                    border: 1px solid var(--nws-border);
+                    border-radius: var(--nws-radius-md);
                     padding: 16px;
                     font-size: 12px;
-                    font-family: monospace;
+                    font-family: var(--nws-font-mono);
                     z-index: 10002;
                     max-width: 400px;
                     max-height: 300px;
                     overflow: auto;
-                    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+                    box-shadow: var(--nws-shadow-md);
                 }
                 
                 .nws-style-info h4 {
                     margin: 0 0 12px 0;
-                    color: ${config.highlightColor};
-                    border-bottom: 1px solid #eee;
+                    color: var(--nws-ink);
+                    border-bottom: 1px solid var(--nws-border);
                     padding-bottom: 8px;
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .nws-action-btn {
+                        transition: none;
+                    }
                 }
             `;
 

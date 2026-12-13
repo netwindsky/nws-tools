@@ -1,6 +1,11 @@
 (function() {
     'use strict';
 
+    const t = (key, placeholders, fallback) => {
+        const value = window.I18nService?.t ? window.I18nService.t(key, placeholders, fallback) : fallback;
+        return value || fallback || key;
+    };
+
     class ElementHighlighterService {
         constructor(options = {}) {
             this.chromeSettings = options.chromeSettings || null;
@@ -64,12 +69,12 @@
             try {
                 await navigator.clipboard.writeText(simplifiedPath);
                 if (this.notification) {
-                    this.notification.success(`选择器已复制: ${simplifiedPath}`);
+                    this.notification.success(t('highlight_selector_copied', [simplifiedPath], '选择器已复制: $1'));
                 }
                 return simplifiedPath;
             } catch (error) {
                 if (this.notification) {
-                    this.notification.error('复制选择器失败');
+                    this.notification.error(t('highlight_copy_selector_failed', null, '复制选择器失败'));
                 }
                 throw error;
             }
@@ -84,12 +89,12 @@
             try {
                 await navigator.clipboard.writeText(styleText);
                 if (this.notification) {
-                    this.notification.success('样式已复制到剪贴板');
+                    this.notification.success(t('highlight_style_copied', null, '样式已复制到剪贴板'));
                 }
                 return styleText;
             } catch (error) {
                 if (this.notification) {
-                    this.notification.error('复制样式失败');
+                    this.notification.error(t('highlight_copy_style_failed', null, '复制样式失败'));
                 }
                 throw error;
             }
@@ -100,16 +105,16 @@
             const fullPath = this.getCssPath(element);
             const computedStyle = window.getComputedStyle(element);
             
-            let content = `# 元素信息\n\n`;
-            content += `**选择器**: \`${selector}\`\n\n`;
-            content += `**完整路径**: \`${fullPath}\`\n\n`;
-            content += `**标签**: ${element.tagName.toLowerCase()}\n\n`;
+            let content = `# ${t('highlight_md_title', null, '元素信息')}\n\n`;
+            content += `**${t('highlight_md_selector', null, '选择器')}**: \`${selector}\`\n\n`;
+            content += `**${t('highlight_md_full_path', null, '完整路径')}**: \`${fullPath}\`\n\n`;
+            content += `**${t('highlight_md_tag', null, '标签')}**: ${element.tagName.toLowerCase()}\n\n`;
             
             if (element.textContent) {
-                content += `**文本内容**: ${element.textContent.substring(0, 200)}\n\n`;
+                content += `**${t('highlight_md_text_content', null, '文本内容')}**: ${element.textContent.substring(0, 200)}\n\n`;
             }
             
-            content += `## 样式信息\n\n`;
+            content += `## ${t('highlight_md_style_section', null, '样式信息')}\n\n`;
             content += `\`\`\`css\n`;
             
             const importantStyles = [
@@ -125,7 +130,7 @@
             });
             
             content += `\`\`\`\n\n`;
-            content += `**生成时间**: ${new Date().toLocaleString()}\n`;
+            content += `**${t('highlight_md_generated_at', null, '生成时间')}**: ${new Date().toLocaleString()}\n`;
             
             return content;
         }
@@ -180,7 +185,7 @@ module.exports = {
 
             await new Promise((resolve, reject) => {
                 script.onload = resolve;
-                script.onerror = () => reject(new Error('加载JSZip库失败'));
+                script.onerror = () => reject(new Error(t('highlight_load_jszip_failed', null, '加载JSZip库失败')));
                 document.head.appendChild(script);
             });
 
@@ -208,12 +213,12 @@ module.exports = {
                 }
 
                 if (this.notification) {
-                    this.notification.success('元素已保存为Markdown');
+                    this.notification.success(t('highlight_saved_as_markdown', null, '元素已保存为Markdown'));
                 }
 
             } catch (error) {
                 if (this.notification) {
-                    this.notification.error('保存失败');
+                    this.notification.error(t('highlight_save_failed', null, '保存失败'));
                 }
                 throw error;
             }
@@ -225,11 +230,11 @@ module.exports = {
             try {
                 await navigator.clipboard.writeText(vueCode);
                 if (this.notification) {
-                    this.notification.success('Vue组件代码已复制到剪贴板');
+                    this.notification.success(t('highlight_vue_copied', null, 'Vue组件代码已复制到剪贴板'));
                 }
             } catch (error) {
                 if (this.notification) {
-                    this.notification.error('复制失败');
+                    this.notification.error(t('common_copy_failed', null, '复制失败'));
                 }
                 throw error;
             }

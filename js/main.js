@@ -7,7 +7,7 @@
     'use strict';
     
     // 从全局模块系统获取模块
-    let ModuleManager, ChromeSettingsModule, NotificationModule, TranslationModule, SummaryModule, ImageDownloaderModule, ElementHighlighterModule, SidebarModule, ErrorHandler;
+    let ModuleManager, ChromeSettingsModule, NotificationModule, TranslationModule, SummaryModule, ImageDownloaderModule, ElementHighlighterModule, ErrorHandler;
     
     if (window.NWSModules) {
         ModuleManager = window.NWSModules.ModuleManager;
@@ -17,7 +17,6 @@
         SummaryModule = window.NWSModules.SummaryModule;
         ImageDownloaderModule = window.NWSModules.ImageDownloaderModule;
         ElementHighlighterModule = window.NWSModules.ElementHighlighterModule;
-        SidebarModule = window.NWSModules.SidebarModule;
         ErrorHandler = window.NWSModules.ErrorHandler;
     }
     
@@ -136,7 +135,7 @@ class NWSTools {
                 text-align: center;
                 box-shadow: 0 4px 12px rgba(0,0,0,0.3);
             `;
-            errorDiv.textContent = 'NWS Tools 初始化失败，请刷新页面重试';
+            errorDiv.textContent = window.I18nService?.t('content_init_failed', null, 'NWS Tools 初始化失败，请刷新页面后重试') || 'NWS Tools 初始化失败，请刷新页面后重试';
             document.body.appendChild(errorDiv);
             
             setTimeout(() => {
@@ -164,8 +163,7 @@ class NWSTools {
             'TranslationModule': window.NWSModules.TranslationModule,
             'SummaryModule': summaryModuleClass,
             'ImageDownloaderModule': window.NWSModules.ImageDownloaderModule,
-            'ElementHighlighterModule': window.NWSModules.ElementHighlighterModule,
-            'SidebarModule': window.NWSModules.SidebarModule
+            'ElementHighlighterModule': window.NWSModules.ElementHighlighterModule
         };
         
         for (const [name, moduleClass] of Object.entries(availableModules)) {

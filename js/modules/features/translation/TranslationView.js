@@ -1,6 +1,10 @@
 (function() {
     'use strict';
 
+    const translate = (key, placeholders, fallback) => {
+        return window.I18nService?.t(key, placeholders, fallback) || fallback;
+    };
+
     class TranslationView {
         constructor(options = {}) {
             this.name = options.name || 'TranslationModule';
@@ -61,14 +65,14 @@
                     padding: 14px 18px;
                     padding-right: 32px;
                     padding-top: 34px;
-                    border-radius: 10px;
-                    border: 1px solid var(--nws-border, rgba(255, 255, 255, 0.12));
-                    background: var(--nws-panel, #1b2233);
-                    color: var(--nws-text, #e6ecff);
+                    border-radius: var(--nws-radius-md);
+                    border: 1px solid var(--nws-border);
+                    background: var(--nws-surface) !important;
+                    color: var(--nws-ink) !important;
                     font-size: 13px;
                     line-height: 1.45;
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+                    font-family: var(--nws-font-sans);
+                    box-shadow: var(--nws-shadow-md);
                     white-space: pre-wrap;
                 }
                 
@@ -89,38 +93,45 @@
                     justify-content: center;
                     width: 24px;
                     height: 24px;
-                    border: 1px solid rgba(255, 255, 255, 0.15);
-                    background: rgba(255, 255, 255, 0.03);
-                    border-radius: 6px;
+                    border: 1px solid var(--nws-line);
+                    background: transparent;
+                    border-radius: var(--nws-radius-sm);
                     cursor: pointer;
-                    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-                    color: rgba(255, 255, 255, 0.5);
-                    backdrop-filter: blur(4px);
+                    transition: background-color 0.2s var(--nws-ease-out, ease-out),
+                        color 0.2s var(--nws-ease-out, ease-out);
+                    color: var(--nws-ink-2);
                 }
                 
                 .nws-translation-copy-btn:hover {
-                    background: rgba(255, 255, 255, 0.08);
-                    border-color: rgba(255, 255, 255, 0.25);
-                    color: rgba(255, 255, 255, 0.9);
-                    transform: translateY(-1px);
-                    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                    background: var(--nws-surface-2);
+                    color: var(--nws-ink);
                 }
                 
                 .nws-translation-copy-btn:active {
-                    transform: translateY(0);
-                    background: rgba(255, 255, 255, 0.05);
+                    opacity: 0.85;
                 }
                 
                 .nws-translation-copy-btn.success {
-                    color: #4ade80;
-                    border-color: rgba(74, 222, 128, 0.4);
-                    background: rgba(74, 222, 128, 0.08);
+                    color: var(--nws-ok);
+                    border-color: var(--nws-ok);
+                    background: var(--nws-ok-soft);
                 }
                 
                 .nws-translation-tooltip-content {
                     display: block;
                     width: 100%;
                     height: 100%;
+                    color: var(--nws-ink) !important;
+                }
+
+                .nws-translation-tooltip-content p {
+                    color: var(--nws-ink) !important;
+                    margin: 0 0 8px 0;
+                    line-height: 1.6;
+                }
+                
+                .nws-translation-tooltip-content p:last-child {
+                    margin-bottom: 0;
                 }
                 
                 .nws-copy-toast {
@@ -129,26 +140,26 @@
                     bottom: 24px;
                     left: 50%;
                     transform: translateX(-50%) translateY(20px);
-                    background: rgba(30, 30, 40, 0.95);
-                    backdrop-filter: blur(12px);
-                    color: rgba(255, 255, 255, 0.95);
+                    background: var(--nws-surface);
+                    color: var(--nws-ink);
                     padding: 10px 16px;
-                    border-radius: 8px;
-                    border: 1px solid rgba(255, 255, 255, 0.1);
+                    border-radius: var(--nws-radius-md);
+                    border: 1px solid var(--nws-border);
                     font-size: 13px;
-                    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-                    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+                    font-family: var(--nws-font-sans, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+                    box-shadow: var(--nws-shadow-md);
                     display: flex;
                     align-items: center;
                     gap: 8px;
                     z-index: 100000;
                     opacity: 0;
-                    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+                    transition: transform 0.3s var(--nws-ease-out, ease-out),
+                        opacity 0.3s var(--nws-ease-out, ease-out);
                     pointer-events: none;
                 }
                 
                 .nws-copy-toast svg {
-                    color: #4ade80;
+                    color: var(--nws-ok);
                     flex-shrink: 0;
                 }
                 
@@ -160,7 +171,7 @@
                 .nws-translation-inline {
                     display: inline;
                     margin-left: 8px;
-                    color: #888;
+                    color: var(--nws-ink-2);
                     font-size: 0.95em;
                 }
 
@@ -168,7 +179,7 @@
                     display: block;
                     margin: 8px 0 12px;
                     padding: 3px 16px;
-                    color: #888;
+                    color: var(--nws-ink-2);
                     font-size: 0.95em;
                     line-height: 1.6;
                     white-space: pre-wrap;
@@ -181,23 +192,83 @@
                     width: 100% !important;
                     min-width: 100% !important;
                     box-sizing: border-box;
-                    margin: 8px 0;
-                    padding: 8px 12px;
+                    margin: 6px 0;
+                    padding: 10px 14px;
                     white-space: pre-wrap;
-                    background-color: transparent;
-                    box-shadow: 0 0 15px rgba(0, 0, 0, 0.5); 
-                    border-radius: 4px;
+                    background-color: var(--nws-surface, #FAF6ED);
+                    border: 2px solid var(--nws-line, #D6C7B4);
+                    box-shadow: none;
+                    border-radius: var(--nws-radius-sm);
                     line-height: 1.45;
                     flex-basis: 100% !important;
                     flex-grow: 1 !important;
                     clear: both !important;
                     float: none !important;
+                    color: var(--nws-ink-2);
                 }
+
+                .nws-translation-card { flex-direction: column; }
+                .nws-translation-card-header {
+                    display: flex;
+                    align-items: center;
+                    gap: 6px;
+                    margin-bottom: 6px;
+                    line-height: 1;
+                    font-family: var(--nws-font-sans, "Segoe UI", "PingFang SC", sans-serif);
+                }
+                .nws-translation-card-dot {
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 50%;
+                    flex-shrink: 0;
+                    background: currentColor;
+                }
+                .nws-translation-card-status {
+                    font-size: 11px;
+                    letter-spacing: 0.02em;
+                    font-weight: 500;
+                    user-select: none;
+                }
+                .nws-translation-card-body {
+                    color: var(--nws-ink, #251F18);
+                    white-space: pre-wrap;
+                    overflow-wrap: anywhere;
+                }
+                .nws-translation-card-body > p {
+                    margin: 0 0 6px 0;
+                    line-height: inherit;
+                }
+                .nws-translation-card-body > p:last-child { margin-bottom: 0; }
+                .nws-translation-style[data-nws-state="translating"] .nws-translation-card-status,
+                .nws-translation-style[data-nws-state="translating"] .nws-translation-card-dot {
+                    color: var(--nws-accent, #B4552F);
+                }
+                .nws-translation-style[data-nws-state="done"] .nws-translation-card-status,
+                .nws-translation-style[data-nws-state="done"] .nws-translation-card-dot {
+                    color: var(--nws-ink-2, #6B5F4F);
+                }
+                .nws-translation-style[data-nws-state="failed"] .nws-translation-card-status,
+                .nws-translation-style[data-nws-state="failed"] .nws-translation-card-dot {
+                    color: var(--nws-danger, #A33A2A);
+                }
+                @keyframes nws-tr-dot-breathe {
+                    0%, 100% { opacity: 1; }
+                    50% { opacity: 0.35; }
+                }
+                .nws-translation-style[data-nws-state="translating"] .nws-translation-card-dot {
+                    animation: nws-tr-dot-breathe 1.6s var(--nws-ease-out, ease) infinite;
+                }
+                .nws-translation-style--compact {
+                    margin: 6px 0 0 0;
+                    padding: 6px 8px;
+                }
+                .nws-translation-style--compact .nws-translation-card-header { margin-bottom: 4px; }
+                .nws-translation-style--compact .nws-translation-card-status { font-size: 10px; }
 
                 .nws-translation-paragraph {
                     margin: 0 0 8px 0;
                     line-height: 1.6;
-                    color: var(--nws-text-dim, #888);
+                    color: var(--nws-ink-2);
                     font-size: 1em;
                 }
 
@@ -219,14 +290,14 @@
                 td .nws-translation-style,
                 th .nws-translation-style {
                     display: block !important;
-                    margin-top: 8px !important;
-                    padding: 8px 0 !important;
-                    border-top: 1px solid rgba(0, 0, 0, 0.1) !important;
+                    margin: 6px 0 0 0 !important;
+                    padding: 6px 8px !important;
+                    border: 1px solid var(--nws-line, #D6C7B4) !important;
+                    border-radius: var(--nws-radius-sm, 6px) !important;
+                    background-color: var(--nws-surface, #FAF6ED) !important;
                     width: 100% !important;
-                    background-color: rgba(0, 0, 0, 0.03) !important;
-                    border-radius: 4px !important;
-                    font-size: 0.95em !important;
-                    color: #333 !important;
+                    box-sizing: border-box;
+                    font-size: inherit;
                     box-shadow: none !important;
                 }
                 
@@ -234,6 +305,17 @@
                 td.nws-translation-style,
                 th.nws-translation-style {
                     display: table-cell !important;
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .nws-translation-copy-btn,
+                    .nws-copy-toast {
+                        transition: none;
+                    }
+                    .nws-translation-style[data-nws-state="translating"] .nws-translation-card-dot {
+                        animation: none;
+                        opacity: 1;
+                    }
                 }
             `;
             this.styleManager.inject(this.name, css, `nws-style-${this.name}`, { replace: true, priority: 'normal' });
@@ -268,15 +350,15 @@
                 rect.left + window.scrollX,
                 rect.bottom + window.scrollY + 8
             );
-            this.showTooltip(position.x, position.y, '正在翻译...');
+            this.showTooltip(position.x, position.y, translate('translation_translating', null, '正在翻译...'));
 
             this.translateText(text)
                 .then((result) => {
-                    const displayResult = result ? result.replace(/\s*%%\s*/g, '\n\n') : '翻译结果为空';
+                    const displayResult = result ? result.replace(/\s*%%\s*/g, '\n\n') : translate('translation_result_empty', null, '翻译结果为空');
                     this.updateTooltip(displayResult);
                 })
                 .catch(() => {
-                    this.updateTooltip('翻译失败，请稍后重试');
+                    this.updateTooltip(translate('translation_failed', null, '翻译失败，请稍后重试'));
                 });
         }
 
@@ -292,7 +374,7 @@
                 // 创建精致的复制按钮（方形圆角）
                 const copyButton = document.createElement('button');
                 copyButton.className = 'nws-translation-copy-btn';
-                copyButton.title = '复制原文和译文';
+                copyButton.title = translate('translation_copy_both_title', null, '复制原文和译文');
                 copyButton.innerHTML = `
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
@@ -365,7 +447,9 @@
             if (!this.currentOriginalText || !this.currentTranslatedText) return;
             
             // 格式化复制内容：原文 + 译文
-            const copyContent = `原文：${this.currentOriginalText}\n\n译文：${this.currentTranslatedText}`;
+            const originalLabel = translate('translation_original_label', null, '原文');
+            const translatedLabel = translate('translation_translated_label', null, '译文');
+            const copyContent = `${originalLabel}: ${this.currentOriginalText}\n\n${translatedLabel}: ${this.currentTranslatedText}`;
             
             navigator.clipboard.writeText(copyContent).then(() => {
                 const copyButton = this.tooltip?.querySelector('.nws-translation-copy-btn');
@@ -407,7 +491,7 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
-                <span>已复制</span>
+                <span>${translate('common_copy_success', null, '已复制')}</span>
             `;
             
             document.body.appendChild(toast);
@@ -526,76 +610,138 @@
             return true;
         }
 
-        applyBilingualTranslation(element, translatedText) {
-            if (!element) return;
-            if (!translatedText) return;
+        createTranslationCard(element) {
+            if (!element) return null;
             this.removeTranslationBlock(element);
 
             let computedStyle = null;
-            try {
-                computedStyle = window.getComputedStyle(element);
-            } catch (e) {
-                computedStyle = null;
+            try { computedStyle = window.getComputedStyle(element); } catch (e) { computedStyle = null; }
+
+            // 表格单元格与列表项采用内联紧凑卡片，避免破坏表格/列表布局
+            const isTableCell = element.tagName === 'TD' || element.tagName === 'TH' || element.tagName === 'LI';
+
+            const block = document.createElement('div');
+            block.className = isTableCell
+                ? 'nws-translation-style nws-translation-card nws-translation-style--compact'
+                : 'nws-translation-style nws-translation-card';
+            block.dataset.nwsState = 'translating';
+            block.setAttribute('aria-busy', 'true');
+
+            const header = document.createElement('div');
+            header.className = 'nws-translation-card-header';
+            const dot = document.createElement('span');
+            dot.className = 'nws-translation-card-dot';
+            dot.setAttribute('aria-hidden', 'true');
+            const status = document.createElement('span');
+            status.className = 'nws-translation-card-status';
+            status.textContent = translate('translation_translating', null, '正在翻译…');
+            header.appendChild(dot);
+            header.appendChild(status);
+
+            const body = document.createElement('div');
+            body.className = 'nws-translation-card-body';
+            if (computedStyle) {
+                body.style.fontSize = computedStyle.fontSize || '';
+                body.style.fontFamily = computedStyle.fontFamily || '';
+                body.style.fontWeight = computedStyle.fontWeight || '';
+                body.style.fontStyle = computedStyle.fontStyle || '';
+                body.style.lineHeight = computedStyle.lineHeight || '';
+                body.style.letterSpacing = computedStyle.letterSpacing || '';
+                // 不复制 color：卡片为实底，正文颜色由卡片 CSS 的 --nws-ink 提供
             }
 
-            const paragraphs = this.splitTranslatedResult(translatedText);
-            
-            // 检查是否是表格单元格
-            const isTableCell = element.tagName === 'TD' || element.tagName === 'TH';
-            
-            // 检查是否已经有译文
-            const existingTranslation = element.querySelector('.nws-translation-style');
-            if (existingTranslation) {
-                existingTranslation.remove();
-            }
-            
-            // 创建译文容器
-            const block = document.createElement('div');
-            block.className = 'nws-translation-style';
-            
-            paragraphs.forEach((para) => {
-                const line = para.trim();
-                if (!line) return;
-                // 表格单元格使用 span，其他元素保持原有标签
-                const tagName = isTableCell ? 'span' : element.tagName;
-                const p = document.createElement(tagName);
-                if (computedStyle) {
-                    p.style.color = computedStyle.color || '';
-                    p.style.fontSize = computedStyle.fontSize || '';
-                    p.style.fontFamily = computedStyle.fontFamily || '';
-                    p.style.fontWeight = computedStyle.fontWeight || '';
-                    p.style.fontStyle = computedStyle.fontStyle || '';
-                    p.style.lineHeight = computedStyle.lineHeight || '';
-                    p.style.letterSpacing = computedStyle.letterSpacing || '';
-                }
-                p.textContent = line;
-                block.appendChild(p);
-            });
+            block.appendChild(header);
+            block.appendChild(body);
+
+            const handle = { element, block, body, statusEl: status, computedStyle, isTable: isTableCell };
 
             if (isTableCell) {
-                // 表格单元格：直接追加译文，不包裹原文
                 element.appendChild(block);
                 this.blockNodeCache.set(element, block);
-            } else {
-                // 非表格元素：使用 wrapper 包裹
-                let wrapper = element.closest('.nws-bilingual-wrapper');
-                
-                if (!wrapper) {
-                    // 创建 wrapper
-                    wrapper = document.createElement('div');
-                    wrapper.className = 'nws-bilingual-wrapper';
-                    
-                    // 插入 wrapper 替换原文
-                    if (element.parentNode) {
-                        element.parentNode.insertBefore(wrapper, element);
-                        wrapper.appendChild(element);  // 移动原文到 wrapper
-                    }
-                }
-                
-                // 添加到 wrapper
-                wrapper.appendChild(block);
-                this.blockNodeCache.set(element, wrapper);
+                return handle;
             }
+
+            let wrapper = element.closest('.nws-bilingual-wrapper');
+            if (!wrapper) {
+                wrapper = document.createElement('div');
+                wrapper.className = 'nws-bilingual-wrapper';
+                if (element.parentNode) {
+                    element.parentNode.insertBefore(wrapper, element);
+                    wrapper.appendChild(element);
+                }
+            }
+            wrapper.appendChild(block);
+            this.blockNodeCache.set(element, wrapper);
+            return handle;
+        }
+
+        renderTranslationCardBody(handle, text) {
+            if (!handle || !handle.body) return;
+            const rendered = String(text == null ? '' : text).replace(/%%/g, '\n\n');
+            handle.pendingText = rendered;
+            if (handle.flushTimer) return;
+            handle.flushTimer = setTimeout(() => {
+                handle.flushTimer = null;
+                if (handle.body && handle.body.isConnected) {
+                    handle.body.textContent = handle.pendingText || '';
+                }
+            }, 40);
+        }
+
+        finalizeTranslationCard(handle, text) {
+            if (!handle || !handle.body) return;
+            if (handle.flushTimer) {
+                clearTimeout(handle.flushTimer);
+                handle.flushTimer = null;
+            }
+            handle.pendingText = null;
+
+            const raw = String(text == null ? '' : text);
+            const paragraphs = this.splitTranslatedResult(raw);
+            handle.body.textContent = '';
+            if (paragraphs.length === 0) {
+                handle.body.textContent = raw.replace(/%%/g, '\n\n');
+            } else {
+                paragraphs.forEach((para) => {
+                    const line = para.trim();
+                    if (!line) return;
+                    const p = document.createElement('p');
+                    p.textContent = line;
+                    handle.body.appendChild(p);
+                });
+            }
+            this.setTranslationCardState(handle, 'done');
+        }
+
+        setTranslationCardState(handle, state) {
+            if (!handle || !handle.block) return;
+            const normalized = state === 'done' || state === 'failed' ? state : 'translating';
+            handle.block.dataset.nwsState = normalized;
+            if (normalized === 'translating') {
+                handle.block.setAttribute('aria-busy', 'true');
+            } else {
+                handle.block.removeAttribute('aria-busy');
+            }
+            if (!handle.statusEl) return;
+            if (normalized === 'done') {
+                handle.statusEl.textContent = translate('translation_done', null, '翻译完成');
+            } else if (normalized === 'failed') {
+                handle.statusEl.textContent = translate('translation_failed_short', null, '翻译失败');
+            } else {
+                handle.statusEl.textContent = translate('translation_translating', null, '正在翻译…');
+            }
+        }
+
+        removeTranslationCard(handle) {
+            if (!handle || !handle.element) return;
+            this.removeTranslationBlock(handle.element);
+        }
+
+        applyBilingualTranslation(element, translatedText) {
+            if (!element || !translatedText) return;
+            const handle = this.createTranslationCard(element);
+            if (!handle) return;
+            this.finalizeTranslationCard(handle, translatedText);
         }
 
         applyBilingualTranslationHtml(element, translatedText) {
@@ -654,17 +800,28 @@
             this.blockNodeCache.set(element, wrapper);
         }
 
+        unwrapTranslationWrapper(wrapper) {
+            const parent = wrapper && wrapper.parentNode;
+            if (!parent) return;
+            while (wrapper.firstChild) {
+                parent.insertBefore(wrapper.firstChild, wrapper);
+            }
+            parent.removeChild(wrapper);
+        }
+
         removeTranslationBlock(element) {
             if (!element) return;
             const cached = this.blockNodeCache.get(element);
             if (cached && cached.parentNode) {
                 // 如果缓存的是 wrapper，需要还原原文
                 if (cached.classList.contains('nws-bilingual-wrapper')) {
-                    const originalElement = cached.querySelector(':scope > *:first-child');
-                    if (originalElement && cached.parentNode) {
-                        cached.parentNode.insertBefore(originalElement, cached);
-                        cached.parentNode.removeChild(cached);
-                    }
+                    // 先清理 wrapper 内的译文块，避免解包后残留（宿主节点可能插在原文与译文之间）
+                    cached.querySelectorAll('.nws-translation-block, .nws-translation-style').forEach((node) => {
+                        if (node.parentNode) {
+                            node.parentNode.removeChild(node);
+                        }
+                    });
+                    this.unwrapTranslationWrapper(cached);
                 } else {
                     cached.parentNode.removeChild(cached);
                 }
@@ -687,6 +844,9 @@
                     block.parentNode.removeChild(block);
                 }
             });
+            // querySelectorAll 返回静态列表：嵌套 wrapper 也能全部解包（含空 wrapper）
+            const wrappers = document.querySelectorAll('.nws-bilingual-wrapper');
+            wrappers.forEach(wrapper => this.unwrapTranslationWrapper(wrapper));
             this.blockNodeCache = new WeakMap();
         }
 

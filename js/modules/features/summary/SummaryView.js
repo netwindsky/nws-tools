@@ -10,14 +10,15 @@
         }
 
         createLoadingOverlay(text, icon) {
-            if (!this.uiManager || typeof this.uiManager.createLoadingOverlay !== 'function') {
+            if (!this.uiManager || typeof this.uiManager.createLoadingToast !== 'function') {
                 return null;
             }
-            const overlay = this.uiManager.createLoadingOverlay(text, icon);
-            document.body.appendChild(overlay);
-            const progressBar = this.safeQuerySelector ? this.safeQuerySelector('.nws-progress-fill', overlay) : null;
-            const progressText = this.safeQuerySelector ? this.safeQuerySelector('.nws-progress-text', overlay) : null;
-            return { overlay, progressBar, progressText };
+            // 非阻塞 toast：不生成全屏遮罩，生成期间网页仍可点击
+            const toast = this.uiManager.createLoadingToast(text, icon);
+            document.body.appendChild(toast);
+            const progressBar = this.safeQuerySelector ? this.safeQuerySelector('.nws-progress-fill', toast) : null;
+            const progressText = this.safeQuerySelector ? this.safeQuerySelector('.nws-progress-text', toast) : null;
+            return { overlay: toast, progressBar, progressText };
         }
 
         updateProgress(state, width, text) {

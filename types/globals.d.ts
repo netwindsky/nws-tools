@@ -3,6 +3,7 @@ declare const NWSTools: any;
 declare const DOMHelper: any;
 declare const StyleManager: any;
 declare const ConfigManager: any;
+declare const AIModelConfig: any;
 declare const styleManager: any;
 declare const NotificationModule: any;
 declare const SidebarModule: any;
@@ -21,4 +22,5 @@ interface Window {
   StyleManager: any;
   ConfigManager: any;
   styleManager: any;
+  AIModelConfig: any;
 }

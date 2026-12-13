@@ -1,440 +1,427 @@
-// control-panel.js - Side Panel 控制面板脚本
-// 测试脚本是否执行
-console.log('[ControlPanel] ===== 脚本开始执行 =====');
+/**
+ * control-panel.js — 侧边面板（页面分析工作台）
+ *
+ * 基于真实流式摘要管线：
+ *   toolsbar/SummaryModule -> background(forwardToSidePanel) -> 本面板
+ *   消息类型：pageSummary / pageSummaryStream
+ *   兜底：chrome.storage.local 的 nws_pending_summary
+ * 触发方式：向活动标签页发送 { type: 'requestSummary' }，由 toolsbar
+ * 内的 SummaryModule.summarizePage() 完成实际生成。
+ */
+(function() {
+    'use strict';
 
-// 消息历史
-let messages = [];
-let isProcessing = false;
+    // 缺少 chrome 扩展 API（本地调试）时安全退出
+    const hasChrome = typeof chrome !== 'undefined' && chrome &&
+        chrome.runtime && chrome.runtime.onMessage;
+    if (!hasChrome) return;
 
-// 初始化
-document.addEventListener('DOMContentLoaded', () => {
-    console.log('[ControlPanel] DOMContentLoaded 触发');
-    // 请求当前页面摘要
-    requestPageSummary();
-});
+    // ===== 状态 =====
+    let isProcessing = false;
+    let streamMessageId = null;
+    let streamContent = '';
+    let lastProcessedSummary = null;
+    let lastProcessedTime = 0;
 
-// 自动调整输入框高度
-function autoResize(textarea) {
-    textarea.style.height = 'auto';
-    textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
-}
+    const SUMMARY_DEDUP_MS = 5000;
+    const PENDING_MAX_AGE_MS = 30000;
 
-// 处理键盘事件
-function handleKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey) {
-        event.preventDefault();
-        sendMessage();
-    }
-}
+    // 请求发出后长时间无流式内容则判定失败
+    const STREAM_TIMEOUT_MS = 60000;
+    let streamTimer = null;
 
-// 发送消息
-function sendMessage() {
-    const input = document.getElementById('chatInput');
-    const message = input.value.trim();
-    
-    if (!message || isProcessing) return;
+    // ===== i18n =====
+    // 新增文案（未写入 locale 文件），保持中文默认，可按 key 扩展 en：
+    // { key: 'panel_page_analysis_title', zh: '页面分析', en: 'Page Analysis' }
+    // { key: 'panel_status_generating',   zh: '生成中',   en: 'Generating' }
+    // { key: 'panel_status_done',         zh: '已完成',   en: 'Done' }
+    // { key: 'panel_status_error',        zh: '出错',     en: 'Error' }
+    // { key: 'panel_btn_copy',            zh: '复制',     en: 'Copy' }
+    // { key: 'panel_btn_copy_done',       zh: '已复制',   en: 'Copied' }
+    // { key: 'panel_btn_clear',           zh: '清空',     en: 'Clear' }
+    // { key: 'panel_btn_resummarize',     zh: '重新总结', en: 'Summarize Again' }
+    // { key: 'panel_settings_aria',       zh: '设置',     en: 'Settings' }
+    // { key: 'panel_empty_title',         zh: '总结当前页面', en: 'Summarize This Page' }
+    // { key: 'panel_empty_desc',          zh: '将当前页面内容发送到本地 Ollama 服务，生成一份可读的摘要。请确认本地服务正在运行。', en: 'Send the current page to your local Ollama service to generate a readable summary. Make sure the local service is running.' }
+    // { key: 'panel_empty_btn',           zh: '总结当前页面', en: 'Summarize This Page' }
+    // { key: 'panel_error_no_tab',        zh: '无法获取当前标签页，请打开一个普通网页后重试。', en: 'Could not access the active tab. Open a regular web page and try again.' }    // { key: 'panel_error_page_unsupported', zh: '当前页面无法接收总结请求（例如浏览器内置页面），请切换到普通网页。', en: 'This page cannot accept summary requests (e.g. browser internal pages). Switch to a regular web page.' }
+    // { key: 'panel_error_send_failed',   zh: '总结请求发送失败，请确认页面已加载本扩展后再试。', en: 'Failed to send the summary request. Make sure this extension is loaded on the page and try again.' }
+    // { key: 'panel_error_generation',    zh: '生成摘要失败：', en: 'Failed to generate summary: ' }
+    // { key: 'panel_error_copy_failed',   zh: '复制失败',   en: 'Copy failed' }
+    // { key: 'panel_foot_idle',           zh: '就绪', en: 'Ready' }
+    // { key: 'panel_foot_generating',     zh: '正在生成摘要…', en: 'Generating summary…' }
+    // { key: 'panel_foot_done',           zh: '摘要已完成', en: 'Summary complete' }
 
-    // 添加用户消息
-    addMessage('user', message);
-    input.value = '';
-    input.style.height = 'auto';
-
-    // 模拟AI回复
-    processUserMessage(message);
-}
-
-// 发送快捷消息
-function sendQuickMessage(message) {
-    if (isProcessing) return;
-    
-    document.getElementById('chatInput').value = message;
-    sendMessage();
-}
-
-// 处理用户消息
-function processUserMessage(message) {
-    isProcessing = true;
-    updateSendButton();
-
-    // 显示加载状态
-    const loadingId = addLoadingMessage();
-
-    // 发送消息到content script处理
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (tabs[0]) {
-            chrome.tabs.sendMessage(tabs[0].id, {
-                type: 'processAIQuery',
-                query: message
-            }).catch(() => {
-                // 如果content script没有响应，使用默认回复
-                setTimeout(() => {
-                    removeMessage(loadingId);
-                    addMessage('ai', generateDefaultResponse(message));
-                    isProcessing = false;
-                    updateSendButton();
-                }, 1000);
-            });
-        } else {
-            removeMessage(loadingId);
-            addMessage('ai', '无法获取当前页面信息，请确保您在浏览网页。');
-            isProcessing = false;
-            updateSendButton();
+    const T = (key, fallback) => {
+        if (typeof window.I18nService !== 'undefined' &&
+            window.I18nService && typeof window.I18nService.t === 'function') {
+            const message = window.I18nService.t(key, null, fallback);
+            if (message) return message;
         }
-    });
-}
-
-// 生成默认回复
-function generateDefaultResponse(query) {
-    const responses = {
-        '总结当前页面': '正在为您生成页面摘要...\n\n## 页面概述\n\n这是一个现代化的网页，包含丰富的内容和交互元素。\n\n## 主要内容\n\n- **页面结构**：清晰的层次结构，良好的语义化标签使用\n- **视觉设计**：现代化的UI设计，配色协调\n- **交互体验**：流畅的用户交互，响应式设计\n\n## 技术特点\n\n1. 使用现代前端技术栈\n2. 优化的性能表现\n3. 良好的可访问性支持',
-        '提取关键信息': '## 关键信息提取\n\n### 页面元数据\n- **标题**：' + (document.title || '未获取') + '\n- **URL**：当前浏览页面\n\n### 主要内容\n页面包含丰富的文本内容、多媒体资源和交互元素。\n\n### 资源统计\n- 文本段落：多个\n- 图片资源：若干\n- 链接地址：多个',
-        '分析页面结构': '## 页面结构分析\n\n### DOM结构\n```\nDocument\n├── Head\n│   ├── Meta tags\n│   ├── Title\n│   └── Stylesheets\n└── Body\n    ├── Header\n    ├── Main Content\n    └── Footer\n```\n\n### 布局特点\n- 响应式设计\n- 模块化组件\n- 清晰的视觉层次',
-        '优化建议': '## 优化建议\n\n### 性能优化\n1. **图片优化**：使用WebP格式，添加懒加载\n2. **代码压缩**：压缩CSS和JavaScript文件\n3. **缓存策略**：合理配置浏览器缓存\n\n### SEO优化\n1. 完善meta描述\n2. 优化标题结构\n3. 添加结构化数据\n\n### 用户体验\n1. 提升首屏加载速度\n2. 优化交互反馈\n3. 增强可访问性'
+        try {
+            if (typeof chrome !== 'undefined' && chrome.i18n && typeof chrome.i18n.getMessage === 'function') {
+                const message = chrome.i18n.getMessage(key);
+                if (message) return message;
+            }
+        } catch (error) {
+            /* 使用兜底文案 */
+        }
+        return fallback;
     };
 
-    return responses[query] || '我收到了您的问题："' + query + '"\n\n作为AI助手，我可以帮您：\n\n- 📋 总结页面内容\n- 🔍 提取关键信息\n- 🏗️ 分析页面结构\n- 💡 提供优化建议\n\n请使用上方的快捷按钮或直接告诉我您想了解什么。';
-}
+    // ===== DOM 引用 =====
+    const els = {};
 
-// 添加消息
-function addMessage(role, content) {
-    const messagesContainer = document.getElementById('chatMessages');
-    const messageId = 'msg-' + Date.now();
-    
-    // 移除欢迎消息
-    const welcomeMsg = messagesContainer.querySelector('.welcome-message');
-    if (welcomeMsg) {
-        welcomeMsg.remove();
+    function cacheElements() {
+        els.context = document.getElementById('panelContext');
+        els.contextTitle = document.getElementById('panelContextTitle');
+        els.contextHost = document.getElementById('panelContextHost');
+        els.btnSettings = document.getElementById('btnSettings');
+        els.main = document.getElementById('panelMain');
+        els.empty = document.getElementById('panelEmpty');
+        els.btnSummarizeEmpty = document.getElementById('btnSummarizeEmpty');
+        els.stream = document.getElementById('panelStream');
+        els.status = document.getElementById('panelStatus');
+        els.btnCopy = document.getElementById('btnCopy');
+        els.btnClear = document.getElementById('btnClear');
+        els.doc = document.getElementById('panelDoc');
+        els.footnote = document.getElementById('panelFootnote');
+        els.footer = document.getElementById('panelFooter');
+        els.btnResummarize = document.getElementById('btnResummarize');
     }
 
-    const messageDiv = document.createElement('div');
-    messageDiv.id = messageId;
-    messageDiv.className = 'message ' + role;
-    
-    const avatar = role === 'user' ? '👤' : '🤖';
-    const renderedContent = role === 'ai' ? renderMarkdown(content) : escapeHtml(content);
-    
-    messageDiv.innerHTML = `
-        <div class="message-avatar">${avatar}</div>
-        <div class="message-content">
-            ${renderedContent}
-            ${role === 'ai' ? `
-                <div class="message-actions">
-                    <button class="message-action-btn" onclick="copyMessage('${messageId}')">
-                        <i class="fas fa-copy"></i> 复制
-                    </button>
-                    <button class="message-action-btn" onclick="regenerateMessage('${messageId}')">
-                        <i class="fas fa-redo"></i> 重新生成
-                    </button>
-                </div>
-            ` : ''}
-        </div>
-    `;
-
-    messagesContainer.appendChild(messageDiv);
-    scrollToBottom();
-    
-    messages.push({ id: messageId, role, content });
-    return messageId;
-}
-
-// 添加加载消息
-function addLoadingMessage() {
-    const messagesContainer = document.getElementById('chatMessages');
-    const messageId = 'loading-' + Date.now();
-    
-    const messageDiv = document.createElement('div');
-    messageDiv.id = messageId;
-    messageDiv.className = 'message ai';
-    messageDiv.innerHTML = `
-        <div class="message-avatar">🤖</div>
-        <div class="message-content">
-            <div class="typing-indicator">
-                <span></span>
-                <span></span>
-                <span></span>
-            </div>
-        </div>
-    `;
-
-    messagesContainer.appendChild(messageDiv);
-    scrollToBottom();
-    return messageId;
-}
-
-// 移除消息
-function removeMessage(messageId) {
-    const message = document.getElementById(messageId);
-    if (message) {
-        message.remove();
+    function bindEvents() {
+        els.btnSettings.addEventListener('click', openSettings);
+        els.btnSummarizeEmpty.addEventListener('click', startSummary);
+        els.btnResummarize.addEventListener('click', startSummary);
+        els.btnCopy.addEventListener('click', copySummary);
+        els.btnClear.addEventListener('click', clearSummary);
     }
-}
 
-// 渲染Markdown
-function renderMarkdown(content) {
-    if (typeof marked === 'undefined') {
-        return escapeHtml(content).replace(/\n/g, '<br>');
+    // ===== 视图切换 =====
+    function setFooterVisible(visible) {
+        els.footer.hidden = !visible;
     }
-    
-    // 处理思考内容
-    let processedContent = content.replace(/<thinking>([\s\S]*?)<\/thinking>/g, '<div class="think-content">$1</div>');
-    
-    try {
-        return marked.parse(processedContent);
-    } catch (e) {
-        return escapeHtml(content).replace(/\n/g, '<br>');
+
+    function showEmptyState() {
+        els.empty.hidden = false;
+        els.stream.hidden = true;
+        els.doc.textContent = '';
+        setFooterVisible(false);
     }
-}
 
-// 转义HTML
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
+    function showStreamView() {
+        els.empty.hidden = true;
+        els.stream.hidden = false;
+        setFooterVisible(true);
+    }
 
-// 滚动到底部
-function scrollToBottom() {
-    const container = document.getElementById('chatMessages');
-    container.scrollTop = container.scrollHeight;
-}
+    // ===== 状态展示 =====
+    function setStatus(state, text) {
+        els.status.dataset.state = state || '';
+        els.status.textContent = text;
+        els.status.hidden = !text;
+    }
 
-// 更新发送按钮状态
-function updateSendButton() {
-    const btn = document.getElementById('sendBtn');
-    btn.disabled = isProcessing;
-}
+    function setFootnote(text) {
+        els.footnote.textContent = text;
+    }
 
-// 复制消息
-function copyMessage(messageId) {
-    const message = messages.find(m => m.id === messageId);
-    if (message) {
-        navigator.clipboard.writeText(message.content).then(() => {
-            showToast('已复制到剪贴板');
+    function setBusy(busy) {
+        isProcessing = busy;
+        els.btnResummarize.disabled = busy;
+        els.btnSummarizeEmpty.disabled = busy;
+    }
+
+    // ===== 当前页面上下文 =====
+    function queryActiveTab() {
+        return new Promise((resolve) => {
+            chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                resolve(tabs && tabs[0] ? tabs[0] : null);
+            });
         });
     }
-}
 
-// 重新生成消息
-function regenerateMessage(messageId) {
-    const index = messages.findIndex(m => m.id === messageId);
-    if (index > 0 && messages[index - 1].role === 'user') {
-        const userMessage = messages[index - 1].content;
-        removeMessage(messageId);
-        messages.splice(index, 1);
-        processUserMessage(userMessage);
-    }
-}
-
-// 清空对话
-function clearChat() {
-    messages = [];
-    const container = document.getElementById('chatMessages');
-    container.innerHTML = `
-        <div class="welcome-message">
-            <h2>👋 你好！我是 NWS AI 助手</h2>
-            <p>我可以帮你分析页面内容、提取关键信息、生成摘要等。<br>点击上方快捷按钮或直接在下方输入你的问题。</p>
-        </div>
-    `;
-}
-
-// 请求页面摘要
-function requestPageSummary() {
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        if (tabs[0]) {
-            chrome.tabs.sendMessage(tabs[0].id, { type: 'requestSummary' }).catch(() => {});
+    function renderTabContext(tab) {
+        if (!tab) {
+            els.context.hidden = true;
+            return;
         }
-    });
-}
-
-// 刷新分析
-function refreshAnalysis() {
-    clearChat();
-    requestPageSummary();
-    showToast('正在重新分析页面...');
-}
-
-// 打开设置
-function openSettings() {
-    chrome.runtime.openOptionsPage();
-}
-
-// 显示提示
-function showToast(message) {
-    // 简单的提示实现
-    const toast = document.createElement('div');
-    toast.style.cssText = `
-        position: fixed;
-        bottom: 80px;
-        left: 50%;
-        transform: translateX(-50%);
-        background: #333;
-        color: white;
-        padding: 10px 20px;
-        border-radius: 20px;
-        font-size: 14px;
-        z-index: 1000;
-        animation: fadeInUp 0.3s ease;
-    `;
-    toast.textContent = message;
-    document.body.appendChild(toast);
-    setTimeout(() => toast.remove(), 2000);
-}
-
-// 用于防止重复处理相同消息
-let lastProcessedSummary = null;
-let lastProcessedTime = 0;
-
-// 流式消息相关
-let streamMessageId = null;
-let streamContent = '';
-
-// 处理页面摘要的函数
-function handlePageSummary(summary) {
-    console.log('[ControlPanel] handlePageSummary 被调用');
-    
-    // 检查是否是重复消息（5秒内相同内容）
-    const now = Date.now();
-    if (lastProcessedSummary === summary && (now - lastProcessedTime) < 5000) {
-        console.log('[ControlPanel] 跳过重复消息');
-        return;
-    }
-    
-    // 记录已处理的消息
-    lastProcessedSummary = summary;
-    lastProcessedTime = now;
-    
-    // 移除加载状态
-    const loadingMsg = document.querySelector('.typing-indicator');
-    if (loadingMsg) {
-        loadingMsg.closest('.message').remove();
-    }
-    
-    // 添加AI回复
-    addMessage('ai', summary);
-    isProcessing = false;
-    updateSendButton();
-}
-
-// 处理流式页面摘要
-function handlePageSummaryStream(chunk, fullContent, isDone) {
-    console.log('[ControlPanel] handlePageSummaryStream 被调用', { chunkLength: chunk.length, isDone });
-    
-    // 如果是第一次接收流式消息，创建新的消息元素
-    if (!streamMessageId) {
-        // 移除加载状态
-        const loadingMsg = document.querySelector('.typing-indicator');
-        if (loadingMsg) {
-            loadingMsg.closest('.message').remove();
+        const title = (tab.title || '').trim();
+        let host = '';
+        try {
+            host = tab.url ? new URL(tab.url).hostname : '';
+        } catch (error) {
+            host = '';
         }
-        
-        // 创建新的流式消息
-        streamMessageId = createStreamMessage();
-        streamContent = '';
+        if (!title && !host) {
+            els.context.hidden = true;
+            return;
+        }
+        els.contextTitle.textContent = title || host;
+        // 标题与主机名相同（无标题）时不重复展示
+        els.contextHost.textContent = (host && title && title !== host) ? host : '';
+        els.context.title = tab.url || title || '';
+        els.context.hidden = false;
     }
-    
-    // 更新内容
-    streamContent = fullContent;
-    updateStreamMessage(streamMessageId, streamContent);
-    
-    // 如果完成，重置状态
-    if (isDone) {
-        console.log('[ControlPanel] 流式消息完成');
+
+    // ===== 主流程：请求摘要 =====
+    function startSummary() {
+        if (isProcessing) return;
+
+        setBusy(true);
+        setStatus('running', T('panel_status_generating', '生成中'));
+        setFootnote(T('panel_foot_generating', '正在生成摘要…'));
+        showStreamView();
+        els.doc.textContent = '';
+
+        chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+            const tab = tabs && tabs[0];
+            if (!tab || typeof tab.id !== 'number') {
+                failFast(T('panel_error_no_tab', '无法获取当前标签页，请打开一个普通网页后重试。'));
+                return;
+            }
+            renderTabContext(tab);
+
+            chrome.tabs.sendMessage(tab.id, { type: 'requestSummary' }, (response) => {
+                if (chrome.runtime.lastError) {
+                    failFast(T('panel_error_page_unsupported', '当前页面无法接收总结请求（例如浏览器内置页面），请切换到普通网页。'));
+                    return;
+                }
+                // 请求已受理；内容将经 pageSummaryStream / pageSummary 异步到达
+                if (response && response.success === false) {
+                    failFast(T('panel_error_page_unsupported', '当前页面无法接收总结请求（例如浏览器内置页面），请切换到普通网页。'));
+                    return;
+                }
+                armStreamTimeout();
+            });
+        });
+    }
+
+    function failFast(message) {
+        clearStreamTimer();
+        setBusy(false);
+        setStatus('error', T('panel_status_error', '出错'));
+        setFootnote(message);
+        showToast(message, 'danger');
+    }
+
+    function clearStreamTimer() {
+        if (streamTimer !== null) {
+            clearTimeout(streamTimer);
+            streamTimer = null;
+        }
+    }
+
+    function armStreamTimeout() {
+        clearStreamTimer();
+        streamTimer = setTimeout(() => {
+            if (isProcessing) {
+                failFast(T('panel_error_send_failed', '总结请求发送失败，请确认页面已加载本扩展后再试。'));
+            }
+        }, STREAM_TIMEOUT_MS);
+    }
+
+    // ===== 摘要内容处理 =====
+    function resetStreamState() {
         streamMessageId = null;
         streamContent = '';
-        isProcessing = false;
-        updateSendButton();
-    }
-}
-
-// 创建流式消息元素
-function createStreamMessage() {
-    const messagesContainer = document.getElementById('chatMessages');
-    const messageId = 'stream-' + Date.now();
-    
-    // 移除欢迎消息
-    const welcomeMsg = messagesContainer.querySelector('.welcome-message');
-    if (welcomeMsg) {
-        welcomeMsg.remove();
     }
 
-    const messageDiv = document.createElement('div');
-    messageDiv.id = messageId;
-    messageDiv.className = 'message ai stream-message';
-    messageDiv.innerHTML = `
-        <div class="message-avatar">🤖</div>
-        <div class="message-content">
-            <div class="stream-content"></div>
-            <div class="stream-cursor">▊</div>
-        </div>
-    `;
+    function handlePageSummary(summary) {
+        if (typeof summary !== 'string' || !summary) return;
 
-    messagesContainer.appendChild(messageDiv);
-    scrollToBottom();
-    
-    return messageId;
-}
+        // 5 秒内相同内容去重
+        const now = Date.now();
+        if (lastProcessedSummary === summary && now - lastProcessedTime < SUMMARY_DEDUP_MS) {
+            return;
+        }
+        lastProcessedSummary = summary;
+        lastProcessedTime = now;
 
-// 更新流式消息内容
-function updateStreamMessage(messageId, content) {
-    const messageDiv = document.getElementById(messageId);
-    if (!messageDiv) return;
-    
-    const contentDiv = messageDiv.querySelector('.stream-content');
-    if (contentDiv) {
-        contentDiv.innerHTML = renderMarkdown(content);
+        resetStreamState();
+        showStreamView();
+        els.doc.innerHTML = renderMarkdown(summary);
+        setBusy(false);
+        setStatus('done', T('panel_status_done', '已完成'));
+        setFootnote(T('panel_foot_done', '摘要已完成'));
     }
-    
-    scrollToBottom();
-}
 
-// 立即初始化（脚本在 body 末尾，DOM 已经加载完成）
-console.log('[ControlPanel] 立即初始化消息监听');
+    function handlePageSummaryStream(chunk, fullContent, isDone) {
+        showStreamView();
 
-// 监听来自content script的消息
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    console.log('[ControlPanel] 收到消息:', message);
-    
-    if (message.type === 'pageSummary' && message.summary) {
-        console.log('[ControlPanel] 处理页面摘要消息');
-        handlePageSummary(message.summary);
-        sendResponse({ received: true });
+        if (!streamMessageId) {
+            resetStreamState();
+            streamMessageId = 'stream-active';
+        }
+        streamContent = fullContent || '';
+
+        els.doc.innerHTML = renderMarkdown(streamContent);
+
+        if (!isDone) {
+            appendCursor();
+        } else {
+            removeCursor();
+            setBusy(false);
+            setStatus('done', T('panel_status_done', '已完成'));
+            setFootnote(T('panel_foot_done', '摘要已完成'));
+        }
+        autoScroll();
     }
-    
-    if (message.type === 'pageSummaryStream') {
-        console.log('[ControlPanel] 处理流式页面摘要消息');
-        handlePageSummaryStream(message.chunk, message.fullContent, message.isDone);
-        sendResponse({ received: true });
-    }
-    
-    return true; // 保持消息通道开放
-});
 
-// 检查 storage 中是否有待处理的消息
-console.log('[ControlPanel] 检查待处理的消息');
-chrome.storage.local.get('nws_pending_summary', (result) => {
-    console.log('[ControlPanel] storage 查询结果:', result);
-    if (result.nws_pending_summary) {
-        const { message, timestamp } = result.nws_pending_summary;
-        // 检查消息是否在30秒内
-        if (Date.now() - timestamp < 30000) {
-            console.log('[ControlPanel] 发现待处理的消息:', message);
+    function appendCursor() {
+        // 避免每帧重建光标：仅当不存在时追加
+        if (!els.doc.querySelector('.nws-panel-cursor')) {
+            const cursor = document.createElement('span');
+            cursor.className = 'nws-panel-cursor';
+            els.doc.appendChild(cursor);
+        }
+    }
+
+    function removeCursor() {
+        const cursor = els.doc.querySelector('.nws-panel-cursor');
+        if (cursor) cursor.remove();
+    }
+
+    function autoScroll() {
+        // 仅当用户已接近底部时跟随，避免打断手动滚动
+        const nearBottom = els.main.scrollHeight - els.main.scrollTop - els.main.clientHeight < 48;
+        if (nearBottom) {
+            els.main.scrollTop = els.main.scrollHeight;
+        }
+    }
+
+    // ===== 操作 =====
+    function copySummary() {
+        const text = streamContent || els.doc.textContent || '';
+        if (!text) return;
+        navigator.clipboard.writeText(text).then(() => {
+            showToast(T('panel_btn_copy_done', '已复制'), 'ok');
+        }).catch(() => {
+            showToast(T('panel_error_copy_failed', '复制失败'), 'danger');
+        });
+    }
+
+    function clearSummary() {
+        clearStreamTimer();
+        resetStreamState();
+        lastProcessedSummary = null;
+        lastProcessedTime = 0;
+        showEmptyState();
+        setBusy(false);
+        setStatus('', '');
+        setFootnote(T('panel_foot_idle', '就绪'));
+    }
+
+    function openSettings() {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.openOptionsPage) {
+            chrome.runtime.openOptionsPage();
+        }
+    }
+
+    // ===== Toast =====
+    function showToast(message, variant) {
+        const stack = document.querySelector('.nws-toast-stack');
+        if (!stack) return;
+
+        const toast = document.createElement('div');
+        toast.className = 'nws-toast' + (variant ? ' nws-toast-' + variant : ' nws-toast-warn');
+        toast.setAttribute('role', 'status');
+        toast.textContent = message;
+        stack.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+    }
+
+    function ensureToastStack() {
+        if (!document.querySelector('.nws-toast-stack')) {
+            const stack = document.createElement('div');
+            stack.className = 'nws-toast-stack';
+            document.body.appendChild(stack);
+        }
+    }
+
+    // ===== Markdown =====
+    function renderMarkdown(content) {
+        if (typeof marked === 'undefined') {
+            return escapeHtml(content).replace(/\n/g, '<br>');
+        }
+        let processed = content.replace(/<thinking>[\s\S]*?<\/thinking>/g, '');
+        try {
+            return marked.parse(processed);
+        } catch (error) {
+            return escapeHtml(content).replace(/\n/g, '<br>');
+        }
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // ===== 消息监听（background 转发） =====
+    chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+        if (!message || typeof message !== 'object') return true;
+
+        if (message.type === 'pageSummary' && message.summary) {
+            clearStreamTimer();
             handlePageSummary(message.summary);
-            // 清除已处理的消息
-            chrome.storage.local.remove('nws_pending_summary');
+            sendResponse({ received: true });
         }
-    }
-});
 
-// 监听 storage 变化
-chrome.storage.onChanged.addListener((changes, namespace) => {
-    console.log('[ControlPanel] storage 变化:', changes, namespace);
-    if (namespace === 'local' && changes.nws_pending_summary) {
-        const newValue = changes.nws_pending_summary.newValue;
-        if (newValue && newValue.message) {
-            console.log('[ControlPanel] 检测到新消息:', newValue.message);
-            handlePageSummary(newValue.message.summary);
-            // 清除已处理的消息
+        if (message.type === 'pageSummaryStream') {
+            clearStreamTimer();
+            handlePageSummaryStream(message.chunk, message.fullContent, message.isDone);
+            if (!message.isDone) {
+                armStreamTimeout();
+            }
+            sendResponse({ received: true });
+        }
+
+        return true;
+    });
+
+    // ===== storage 兜底（面板未就绪时 background 落盘的消息） =====
+    function consumePendingSummary() {
+        chrome.storage.local.get('nws_pending_summary', (result) => {
+            const pending = result && result.nws_pending_summary;
+            if (pending && pending.message && pending.message.summary &&
+                Date.now() - pending.timestamp < PENDING_MAX_AGE_MS) {
+                handlePageSummary(pending.message.summary);
+            }
+            chrome.storage.local.remove('nws_pending_summary');
+        });
+    }
+
+    chrome.storage.onChanged.addListener((changes, namespace) => {
+        if (namespace !== 'local') return;
+        const change = changes.nws_pending_summary;
+        if (change && change.newValue && change.newValue.message && change.newValue.message.summary) {
+            clearStreamTimer();
+            handlePageSummary(change.newValue.message.summary);
             chrome.storage.local.remove('nws_pending_summary');
         }
+    });
+
+    // ===== 初始化 =====
+    function init() {
+        cacheElements();
+        bindEvents();
+        ensureToastStack();
+        showEmptyState();
+        setStatus('', '');
+        setFootnote(T('panel_foot_idle', '就绪'));
+
+        queryActiveTab().then((tab) => {
+            renderTabContext(tab);
+        });
+
+        consumePendingSummary();
     }
-});
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+})();

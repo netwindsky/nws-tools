@@ -1,0 +1,460 @@
+/**
+ * ui.css — NWS Tools 共享 UI 原语（Warm Paper 暖纸风）
+ * 仅命名空间类（.nws-*），无全局元素选择器，可安全注入宿主页面。
+ * 依赖 tokens.css 先行加载。控件高 32px，圆角 6/8/10，无发光、无位移 hover。
+ */
+
+/* ===== 按钮 ===== */
+.nws-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--nws-space-2);
+    height: 32px;
+    padding: 0 var(--nws-space-3);
+    border: 1px solid transparent;
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface-2);
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-sm);
+    font-weight: 500;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        border-color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-btn:hover {
+    background: var(--nws-line);
+}
+
+.nws-btn:active {
+    opacity: 0.85;
+}
+
+.nws-btn:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
+}
+
+.nws-btn:disabled,
+.nws-btn[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.nws-btn-primary {
+    background: var(--nws-accent-fill);
+    color: var(--nws-paper-text);
+}
+
+.nws-btn-primary:hover {
+    background: var(--nws-accent-fill-hover);
+}
+
+.nws-btn-ghost {
+    background: transparent;
+    border-color: var(--nws-line);
+    color: var(--nws-ink);
+}
+
+.nws-btn-ghost:hover {
+    background: var(--nws-surface-2);
+    color: var(--nws-ink);
+}
+
+.nws-btn-danger {
+    background: transparent;
+    border-color: var(--nws-danger);
+    color: var(--nws-danger);
+}
+
+.nws-btn-danger:hover {
+    background: var(--nws-danger-soft);
+}
+
+.nws-btn-sm {
+    height: 28px;
+    padding: 0 var(--nws-space-2);
+    font-size: var(--nws-font-size-xs);
+}
+
+/* ===== 字段 ===== */
+.nws-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-1);
+}
+
+.nws-field-label {
+    font-size: var(--nws-font-size-sm);
+    font-weight: 500;
+    color: var(--nws-ink-2);
+}
+
+.nws-field-hint {
+    font-size: var(--nws-font-size-xs);
+    color: var(--nws-ink-2);
+}
+
+.nws-field-error {
+    font-size: var(--nws-font-size-xs);
+    color: var(--nws-danger);
+}
+
+/* ===== 输入 / 选择 ===== */
+.nws-input,
+.nws-select {
+    height: 32px;
+    width: 100%;
+    padding: 0 var(--nws-space-3);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-surface);
+    color: var(--nws-ink);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-sm);
+    transition: border-color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-input::placeholder {
+    color: var(--nws-ink-2);
+}
+
+.nws-input:hover,
+.nws-select:hover {
+    border-color: var(--nws-ink-2);
+}
+
+.nws-input:focus-visible,
+.nws-select:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 0;
+    border-color: var(--nws-accent);
+}
+
+.nws-input:disabled,
+.nws-select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background: var(--nws-surface-2);
+}
+
+.nws-select {
+    accent-color: var(--nws-accent);
+}
+
+/* ===== 开关（原生 checkbox 改样式） ===== */
+.nws-switch {
+    position: relative;
+    display: inline-block;
+    width: 34px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.nws-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.nws-switch-track {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: var(--nws-radius-lg);
+    background: var(--nws-line);
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out);
+    pointer-events: none;
+}
+
+.nws-switch-track::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--nws-paper-text);
+    box-shadow: var(--nws-shadow-sm);
+    transition: transform var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-switch input:checked + .nws-switch-track {
+    background: var(--nws-accent-fill);
+}
+
+.nws-switch input:checked + .nws-switch-track::after {
+    transform: translateX(14px);
+}
+
+.nws-switch input:focus-visible + .nws-switch-track {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
+}
+
+.nws-switch input:disabled + .nws-switch-track {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ===== 设置行 ===== */
+.nws-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nws-space-3);
+    min-height: 48px;
+    padding: var(--nws-space-3) 0;
+    border-bottom: 1px solid var(--nws-line);
+}
+
+.nws-row:last-child {
+    border-bottom: none;
+}
+
+.nws-row-main {
+    min-width: 0;
+}
+
+.nws-row-title {
+    font-size: var(--nws-font-size-sm);
+    font-weight: 500;
+    color: var(--nws-ink);
+}
+
+.nws-row-desc {
+    font-size: var(--nws-font-size-xs);
+    color: var(--nws-ink-2);
+    margin-top: 2px;
+}
+
+/* ===== 徽章 ===== */
+.nws-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--nws-space-1);
+    padding: 2px var(--nws-space-2);
+    border-radius: var(--nws-radius-sm);
+    background: var(--nws-accent-soft);
+    color: var(--nws-accent);
+    font-size: var(--nws-font-size-xs);
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+.nws-badge-ok {
+    background: var(--nws-ok-soft);
+    color: var(--nws-ok);
+}
+
+.nws-badge-danger {
+    background: var(--nws-danger-soft);
+    color: var(--nws-danger);
+}
+
+/* ===== 空状态 ===== */
+.nws-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--nws-space-2);
+    padding: var(--nws-space-8) var(--nws-space-4);
+    text-align: center;
+    color: var(--nws-ink-2);
+}
+
+.nws-empty-title {
+    font-family: var(--nws-font-serif);
+    font-size: var(--nws-font-size-lg);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--nws-ink);
+}
+
+.nws-empty-desc {
+    font-size: var(--nws-font-size-sm);
+    max-width: 320px;
+    line-height: 1.5;
+}
+
+/* ===== 模态框 ===== */
+.nws-modal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--nws-space-4);
+    background: rgba(37, 31, 24, 0.45);
+    z-index: var(--nws-z-modal);
+    animation: nws-ui-fade-in var(--nws-duration-base) var(--nws-ease-out);
+}
+
+.nws-modal-panel {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 640px;
+    max-height: 85vh;
+    background: var(--nws-surface);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-lg);
+    box-shadow: var(--nws-shadow-md);
+    overflow: hidden;
+}
+
+.nws-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nws-space-3);
+    padding: var(--nws-space-4) var(--nws-space-6);
+    border-bottom: 1px solid var(--nws-line);
+}
+
+.nws-modal-title {
+    font-size: var(--nws-font-size-lg);
+    font-weight: 600;
+    color: var(--nws-ink);
+}
+
+.nws-modal-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: var(--nws-space-4) var(--nws-space-6);
+    color: var(--nws-ink);
+    line-height: 1.6;
+}
+
+.nws-modal-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: var(--nws-radius-sm);
+    background: transparent;
+    color: var(--nws-ink-2);
+    cursor: pointer;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out);
+}
+
+.nws-modal-close:hover {
+    background: var(--nws-surface-2);
+    color: var(--nws-ink);
+}
+
+.nws-modal-close:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
+}
+
+/* ===== Toast ===== */
+.nws-toast-stack {
+    position: fixed;
+    bottom: var(--nws-space-4);
+    right: var(--nws-space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--nws-space-2);
+    z-index: var(--nws-z-toast);
+    pointer-events: none;
+}
+
+.nws-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--nws-space-2);
+    max-width: 360px;
+    padding: var(--nws-space-3) var(--nws-space-4);
+    border-radius: var(--nws-radius-sm);
+    border-left: 3px solid var(--nws-ink-2);
+    background: var(--nws-mono-bg);
+    color: var(--nws-mono-fg);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-sm);
+    line-height: 1.5;
+    box-shadow: var(--nws-shadow-md);
+    animation: nws-ui-toast-in var(--nws-duration-base) var(--nws-ease-out);
+}
+
+.nws-toast-ok {
+    border-left-color: var(--nws-ok);
+}
+
+.nws-toast-danger {
+    border-left-color: var(--nws-danger);
+}
+
+.nws-toast-warn {
+    border-left-color: var(--nws-warn);
+}
+
+/* ===== 品牌字模（字母由页面内容提供，如 “N”） ===== */
+.nws-mono {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 auto;
+    border-radius: var(--nws-radius-md);
+    background: var(--nws-mono-bg);
+    color: var(--nws-mono-fg);
+    font-family: var(--nws-font-serif);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+    user-select: none;
+}
+
+/* ===== 图标尺寸 ===== */
+.nws-icon-xs { width: 12px; height: 12px; }
+.nws-icon-sm { width: 16px; height: 16px; }
+.nws-icon-md { width: 20px; height: 20px; }
+.nws-icon-lg { width: 24px; height: 24px; }
+
+/* ===== 动画与降级 ===== */
+@keyframes nws-ui-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes nws-ui-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nws-btn,
+    .nws-input,
+    .nws-select,
+    .nws-switch-track,
+    .nws-switch-track::after,
+    .nws-modal,
+    .nws-modal-close,
+    .nws-toast {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

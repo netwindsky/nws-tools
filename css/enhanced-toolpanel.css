@@ -1,10 +1,8 @@
 /**
- * 增强版工具面板样式
- * 与modern-control-panel.css保持一致的设计语言
+ * 增强版工具面板样式（侧边栏 / 工具栏 / 批量下载模态框）
+ * 依赖 manifest 中先行加载的 css/tokens.css（设计令牌）与 css/ui.css（共享原语），
+ * 本文件不再 @import 其他样式，也不定义 :root。
  */
-
-/* 导入变量 */
-@import url('./modern-control-panel.css');
 
 /* ===== 侧边栏面板样式 ===== */
 .nws-sidebar {
@@ -13,122 +11,202 @@
     right: -400px;
     width: 400px;
     height: 100vh;
-    background: var(--nws-panel);
-    box-shadow: -4px 0 24px rgba(0, 0, 0, 0.1);
+    background: var(--nws-surface) !important;
+    box-shadow: var(--nws-shadow-md) !important;
     transition: right var(--nws-transition);
     z-index: 10000;
     display: flex;
     flex-direction: column;
-    border-left: 1px solid rgba(0, 0, 0, 0.08);
+    border-left: 1px solid var(--nws-border);
 }
 
 .nws-sidebar.active {
     right: 0;
 }
 
-/* ===== 浮动工具栏优化 (恢复竖向折叠 + 深藏蓝风格) ===== */
+/* ===== 浮动工具栏（点击展开/收起，右侧竖排手柄） =====
+   所有声明 !important：根容器需要对抗宿主页面样式（隔离要求），
+   子级继承该隔离前缀，属既有约定。 */
 .nws-toolbar {
     all: initial !important; /* 彻底隔离原网页样式 */
     position: fixed !important;
-    right: 24px !important; /* 竖向排列通常放在右侧 */
+    right: 24px !important;
     top: 50% !important;
     transform: translateY(-50%) !important;
-    background: #1a1f2c !important; /* 直接使用 navy blue 颜色值 */
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.08) !important;
-    border-radius: 16px !important;
-    padding: 10px !important;
+    background: var(--nws-surface) !important;
+    border: 2px solid var(--nws-accent) !important;
+    border-radius: 50% !important;
+    padding: 4px !important;
     display: flex !important;
-    flex-direction: column !important; /* 恢复竖向排列 */
+    flex-direction: column !important;
     align-items: center !important;
-    gap: 12px !important;
+    gap: 4px !important;
     z-index: 99999 !important;
-    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3) !important;
-    transition: all 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
-    width: 52px !important;
+    box-shadow: var(--nws-shadow-badge) !important;
     box-sizing: border-box !important;
+    width: 56px !important;
     overflow: hidden !important;
-    height: 52px !important; /* 初始高度，只显示一个图标 */
+    color: var(--nws-text) !important;
+    transition: width var(--nws-duration-base) var(--nws-ease-out),
+        border-radius var(--nws-duration-base) var(--nws-ease-out),
+        box-shadow var(--nws-duration-base) var(--nws-ease-out) !important;
 }
 
+/* 展开态：加宽并显示动作按钮与文字标签；圆角由正圆回正为圆角矩形面板 */
+.nws-toolbar.expanded {
+    width: 148px !important;
+    border-radius: var(--nws-radius-lg) !important;
+}
+
+/* 展开态动作按钮可聚焦 */
+.nws-toolbar:not(.expanded) .nws-toolbar-button {
+    pointer-events: none !important;
+}
+
+/* 确保所有子元素继承正确颜色 */
 .nws-toolbar * {
+    color: inherit !important;
     box-sizing: border-box !important;
     margin: 0 !important;
     padding: 0 !important;
     line-height: normal !important;
-}
-
-/* 鼠标悬停展开 */
-.nws-toolbar:hover {
-    height: auto !important;
-    background: #1a1f2c !important;
-    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.4) !important;
+    font-family: var(--nws-font-sans) !important;
 }
 
 .nws-toolbar-trigger {
-    display: flex !important; /* 重新显示触发器 */
-    width: 32px !important;
-    height: 32px !important;
+    display: flex !important;
+    width: 44px !important;
+    height: 44px !important;
     align-items: center !important;
     justify-content: center !important;
-    color: rgba(255, 255, 255, 0.6) !important; /* 增加不透明度 */
-    cursor: pointer !important;
-    transition: all 0.3s ease !important;
+    color: var(--nws-text-dim) !important;
+    cursor: grab !important;
+    touch-action: none !important;
     flex-shrink: 0 !important;
+    background: transparent !important;
+    border: none !important;
+    border-radius: 50% !important;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out) !important;
 }
 
-.nws-toolbar:hover .nws-toolbar-trigger {
-    color: rgba(255, 255, 255, 0.9) !important;
-    margin-bottom: 8px !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
-    padding-bottom: 8px !important;
-    width: 100% !important;
+/* 拖动进行中：禁用宽度过渡与文本选中，光标切换为抓取态 */
+.nws-toolbar.nws-toolbar-dragging {
+    transition: none !important;
+    user-select: none !important;
+}
+
+.nws-toolbar.nws-toolbar-dragging .nws-toolbar-trigger {
+    cursor: grabbing !important;
+}
+
+/* 品牌字模：44px 圆形深墨底暖纸字（深色模式自动反白），衬线体 */
+.nws-toolbar-brand {
+    display: flex !important;
+    width: 44px !important;
+    height: 44px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background: var(--nws-mono-bg) !important;
+    color: var(--nws-mono-fg) !important;
+    font-family: var(--nws-font-serif) !important;
+    font-size: 24px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    border-radius: 50% !important;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out) !important;
+    user-select: none !important;
+}
+
+.nws-toolbar-trigger:hover .nws-toolbar-brand {
+    background: var(--nws-accent-fill) !important;
+    color: var(--nws-paper-text) !important;
+}
+
+.nws-toolbar-trigger:focus-visible {
+    outline: 2px solid var(--nws-accent) !important;
+    outline-offset: 2px !important;
+}
+
+.nws-toolbar.expanded .nws-toolbar-trigger {
+    color: var(--nws-accent) !important;
 }
 
 .nws-toolbar-buttons {
     display: flex !important;
-    flex-direction: column !important; /* 恢复竖向排列 */
-    gap: 12px !important;
+    flex-direction: column !important;
+    gap: 2px !important;
     width: 100% !important;
-    opacity: 0 !important;
-    transform: translateY(-15px) !important;
-    transition: all 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) !important;
-    pointer-events: none !important;
-    align-items: center !important;
+    align-items: stretch !important;
+    overflow: hidden !important;
 }
 
-.nws-toolbar:hover .nws-toolbar-buttons {
-    opacity: 1 !important;
-    transform: translateY(0) !important;
-    pointer-events: auto !important;
+/* 折叠态隐藏动作按钮（视觉隐藏且不可聚焦，保留在 DOM），展开态显示 */
+.nws-toolbar:not(.expanded) .nws-toolbar-buttons {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+
+.nws-toolbar.expanded .nws-toolbar-buttons {
+    visibility: visible !important;
 }
 
 .nws-toolbar-button {
     background: transparent !important;
     border: none !important;
-    border-radius: 10px !important;
-    color: rgba(255, 255, 255, 0.6) !important; /* 增加不透明度 */
-    width: 32px !important;
+    border-radius: var(--nws-radius-md) !important;
+    color: var(--nws-text) !important;
+    width: 100% !important;
     height: 32px !important;
     display: flex !important;
     align-items: center !important;
-    justify-content: center !important;
+    gap: 10px !important;
+    padding: 0 8px !important;
     cursor: pointer !important;
-    transition: all 0.25s ease !important;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out) !important;
     position: relative !important;
-    outline: none !important;
+    text-align: left !important;
 }
 
 .nws-toolbar-button:hover {
-    background: rgba(255, 255, 255, 0.06) !important;
-    color: #ffffff !important;
-    transform: scale(1.05) !important;
+    background: var(--nws-surface-2) !important;
+}
+
+.nws-toolbar-button:focus-visible {
+    outline: 2px solid var(--nws-accent) !important;
+    outline-offset: -2px !important;
 }
 
 .nws-toolbar-button.active {
-    background: rgba(126, 87, 194, 0.15) !important;
-    color: #7e57c2 !important; /* 使用具体的颜色值 */
+    background: var(--nws-accent-soft) !important;
+    color: var(--nws-accent) !important;
+}
+
+/* 翻译按钮开启态：文字提档到 AA；左侧状态条标记"正在运行" */
+.nws-button-translate.active {
+    color: var(--nws-accent-strong) !important;
+}
+
+@media (prefers-color-scheme: dark) {
+    .nws-button-translate.active {
+        color: var(--nws-accent) !important;
+    }
+}
+
+.nws-button-translate.active::before {
+    content: "" !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 6px !important;
+    bottom: 6px !important;
+    width: 3px !important;
+    border-radius: 2px !important;
+    background: var(--nws-accent) !important;
 }
 
 .nws-button-icon {
@@ -137,87 +215,66 @@
     justify-content: center !important;
     width: 20px !important; /* 增加图标尺寸 */
     height: 20px !important;
+    color: inherit !important;
 }
 
 .nws-button-icon svg {
     width: 100% !important;
     height: 100% !important;
-    stroke-width: 1.5px !important; /* 增加描边宽度使其更清晰 */
+    stroke-width: 1.8px !important; /* 描边宽度与 popup 图标对齐 */
+    stroke: currentColor !important;
+    fill: none !important;
+    color: inherit !important;
 }
 
-/* 文字提示改为左侧显示（适配竖向排列） */
+/* 工具栏动作按钮展开态自带文字标签；
+   折叠态动作按钮不可见，悬停气泡仅作为备用样式保留 */
+.nws-toolbar-button .nws-button-text {
+    position: static !important;
+    transform: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    font-size: 13px !important;
+    color: inherit !important;
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
 .nws-toolbar-button::after {
-    content: attr(data-tooltip);
-    position: absolute;
-    right: 100%; /* 显示在左侧 */
-    top: 50%;
-    transform: translateY(-50%) translateX(-8px);
-    background: var(--nws-panel-lighter);
-    color: white;
-    padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    white-space: nowrap;
-    opacity: 0;
-    pointer-events: none;
-    transition: all 0.2s ease;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    display: none !important;
 }
 
-.nws-toolbar-button:hover::after {
-    opacity: 1;
-    transform: translateY(-50%) translateX(-12px);
-}
-
-/* 文字提示：极致简洁，位于左侧 */
-.nws-button-text {
-    position: absolute;
-    right: 48px;
-    top: 50%;
-    transform: translateY(-50%) translateX(10px);
-    background: #2c2d31;
-    color: #eee;
-    padding: 5px 10px;
-    border-radius: 6px;
-    font-size: 11px;
-    white-space: nowrap;
-    opacity: 0;
-    visibility: hidden;
-    transition: all 0.2s ease;
-    pointer-events: none;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-}
-
-.nws-toolbar-button:hover .nws-button-text {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(-50%) translateX(0);
-}
-
-/* 批量下载模态框容器 */
+/* 批量下载模态框容器
+   pointer-events 显式恢复：image-downloader.css 的页面级
+   .nws-image-overlay 使用 pointer-events:none !important，
+   此处作用域限定保证批量模态框遮罩与卡片可点击。 */
 .nws-batch-modal {
     position: fixed;
     top: 0;
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(13, 17, 23, 0.7);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: rgba(0, 0, 0, 0.45);
     z-index: 10001;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 20px;
-    animation: nws-fade-in 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    pointer-events: auto;
+    animation: nws-fade-in 0.3s var(--nws-ease-out);
 }
 
 .nws-batch-modal-content {
-    background: var(--nws-panel);
+    background: var(--nws-surface);
     border: 1px solid var(--nws-border);
-    border-radius: var(--nws-radius-xl);
-    box-shadow: var(--nws-shadow-lg), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    border-radius: var(--nws-radius-lg);
+    box-shadow: var(--nws-shadow-md);
     width: 90%;
     max-width: 1000px;
     height: 85vh;
@@ -225,13 +282,13 @@
     flex-direction: column;
     overflow: hidden;
     position: relative;
-    animation: nws-slide-up 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: nws-slide-up 0.4s var(--nws-ease-out);
 }
 
 /* 头部样式 */
 .nws-modal-header {
     padding: 24px 30px;
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--nws-surface-2);
     border-bottom: 1px solid var(--nws-border);
     display: flex;
     align-items: center;
@@ -247,7 +304,7 @@
 .nws-title-icon {
     width: 44px;
     height: 44px;
-    background: var(--nws-accent-glow);
+    background: var(--nws-accent-soft);
     color: var(--nws-accent);
     border-radius: var(--nws-radius-md);
     display: flex;
@@ -271,16 +328,16 @@
 .nws-title-badge {
     font-size: 12px;
     color: var(--nws-text-dim);
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--nws-surface-2);
     padding: 2px 8px;
-    border-radius: 10px;
+    border-radius: var(--nws-radius-sm);
     width: fit-content;
 }
 
 .nws-modal-close {
-    width: 36px;
-    height: 36px;
-    border-radius: 50%;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--nws-radius-sm);
     border: none;
     background: transparent;
     color: var(--nws-text-dim);
@@ -292,15 +349,19 @@
 }
 
 .nws-modal-close:hover {
-    background: rgba(255, 82, 82, 0.1);
-    color: var(--nws-danger);
-    transform: rotate(90deg);
+    background: var(--nws-surface-2);
+    color: var(--nws-text);
+}
+
+.nws-modal-close:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
 }
 
 /* 控制栏 */
 .nws-modal-controls {
     padding: 16px 30px;
-    background: rgba(255, 255, 255, 0.01);
+    background: var(--nws-surface-2);
     border-bottom: 1px solid var(--nws-border);
     display: flex;
     align-items: center;
@@ -323,26 +384,23 @@
 }
 
 .nws-button-primary {
-    background: var(--nws-accent);
-    color: white;
-    box-shadow: 0 4px 12px var(--nws-accent-glow);
+    background: var(--nws-accent-fill);
+    color: var(--nws-paper-text);
 }
 
 .nws-button-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px var(--nws-accent-glow);
-    background: #8e67d2;
+    background: var(--nws-accent-fill-hover);
 }
 
 .nws-button-secondary {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--nws-surface-2);
     color: var(--nws-text);
     border: 1px solid var(--nws-border);
 }
 
 .nws-button-secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: var(--nws-line);
+    border-color: var(--nws-ink-2);
 }
 
 /* 主体内容 */
@@ -375,52 +433,53 @@
     display: none;
 }
 
-.nws-error-notification {
-    all: initial;
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    background: #fff8f8;
-    border-left: 4px solid #dc3545;
-    border-radius: 8px;
-    padding: 12px 16px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    z-index: 10002;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    max-width: 350px;
-    animation: slideInFromRight 0.3s ease-out;
-}
-
+/* ===== 工具栏通知（与 NotificationModule 注入的 .nws-notification 视觉一致：
+   同一 surface 底色、radius-md 圆角、左侧 4px 状态条、右下定位） ===== */
+.nws-error-notification,
 .nws-success-notification {
     all: initial;
     position: fixed;
-    top: 20px;
+    bottom: 20px;
     right: 20px;
-    background: #f8fff9;
-    border-left: 4px solid #28a745;
-    border-radius: 8px;
-    padding: 12px 16px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     z-index: 10002;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    max-width: 350px;
-    animation: slideInFromRight 0.3s ease-out;
+    box-sizing: border-box;
+    max-width: 360px;
+    padding: 12px 16px;
+    background: var(--nws-surface);
+    border: 1px solid var(--nws-border);
+    border-radius: var(--nws-radius-md);
+    box-shadow: var(--nws-shadow-md);
+    color: var(--nws-text);
+    font-family: var(--nws-font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    animation: slideInFromBottom 0.3s var(--nws-ease-out);
+}
+
+.nws-error-notification {
+    border-left: 4px solid var(--nws-danger);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.nws-success-notification {
+    border-left: 4px solid var(--nws-ok);
 }
 
 .nws-error-icon {
     width: 20px;
     height: 20px;
-    color: #dc3545;
+    color: var(--nws-danger);
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
 }
 
 .nws-error-icon svg,
-.nws-notification-icon svg {
+.nws-success-notification .nws-notification-icon svg {
     width: 20px;
     height: 20px;
 }
@@ -431,20 +490,20 @@
 
 .nws-error-title {
     font-weight: 700;
-    color: #dc3545;
+    color: var(--nws-danger);
     font-size: 14px;
     margin-bottom: 2px;
 }
 
 .nws-error-message {
-    color: #666;
+    color: var(--nws-text-dim);
     font-size: 13px;
     line-height: 1.4;
 }
 
-.nws-notification-title {
+.nws-success-notification .nws-notification-title {
     font-weight: 700;
-    color: #28a745;
+    color: var(--nws-ok);
     font-size: 14px;
     margin-bottom: 4px;
     display: flex;
@@ -452,8 +511,18 @@
     gap: 8px;
 }
 
-.nws-notification-content {
-    color: #666;
+.nws-success-notification .nws-notification-icon {
+    color: var(--nws-ok);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+}
+
+.nws-success-notification .nws-notification-content {
+    color: var(--nws-text-dim);
     font-size: 13px;
     line-height: 1.4;
 }
@@ -466,24 +535,23 @@
     width: 100%;
     height: 100%;
     background: rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(4px);
     z-index: 10003;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--nws-font-sans);
 }
 
 .nws-loading-content {
-    background: #1a1f2c;
+    background: var(--nws-surface);
     padding: 30px;
-    border-radius: 16px;
+    border-radius: var(--nws-radius-lg);
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--nws-border);
+    box-shadow: var(--nws-shadow-md);
     min-width: 280px;
 }
 
@@ -494,7 +562,7 @@
     align-items: center;
     justify-content: center;
     animation: nws-spin 2s linear infinite;
-    color: #fff;
+    color: var(--nws-text);
 }
 
 .nws-loading-icon svg {
@@ -503,7 +571,7 @@
 }
 
 .nws-loading-message {
-    color: #fff;
+    color: var(--nws-text);
     font-size: 16px;
     font-weight: 500;
 }
@@ -511,7 +579,7 @@
 .nws-progress-container {
     width: 100%;
     height: 6px;
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--nws-surface-2);
     border-radius: 3px;
     overflow: hidden;
     margin-top: 8px;
@@ -520,13 +588,95 @@
 .nws-progress-fill {
     width: 0%;
     height: 100%;
-    background: #7e57c2;
+    background: var(--nws-accent);
     transition: width 0.3s ease;
 }
 
 .nws-progress-text {
-    color: rgba(255, 255, 255, 0.5);
+    color: var(--nws-text-dim);
     font-size: 12px;
+}
+
+/* ===== 非阻塞加载提示条（摘要生成期间使用，不拦截网页点击） ===== */
+.nws-loading-toast {
+    all: initial;
+    position: fixed;
+    top: var(--nws-space-4);
+    right: var(--nws-space-4);
+    z-index: var(--nws-z-toast);
+    display: flex;
+    align-items: flex-start;
+    gap: var(--nws-space-3);
+    box-sizing: border-box;
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    padding: var(--nws-space-3) var(--nws-space-4);
+    border-radius: var(--nws-radius-lg);
+    border: 1px solid var(--nws-border);
+    background: var(--nws-surface);
+    box-shadow: var(--nws-shadow-md);
+    color: var(--nws-text);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-md);
+    line-height: 1.45;
+    pointer-events: none; /* 整条不接收指针事件，生成期间网页照常可点/可滚动 */
+    animation: nws-loading-toast-in var(--nws-duration-base) var(--nws-ease-out);
+}
+
+.nws-loading-toast *,
+.nws-loading-toast *::before,
+.nws-loading-toast *::after {
+    pointer-events: none; /* 子元素不恢复 auto，避免局部命中区域 */
+}
+
+.nws-loading-toast-spinner {
+    flex: 0 0 auto;
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    border: 2px solid var(--nws-accent-soft);
+    border-top-color: var(--nws-accent);
+    border-radius: 50%;
+    animation: nws-spin 1.2s linear infinite;
+}
+
+.nws-loading-toast-body {
+    min-width: 0; /* 允许内部收缩，配合省略号 */
+    flex: 1 1 auto;
+}
+
+.nws-loading-toast-title {
+    color: var(--nws-text);
+    font-size: var(--nws-font-size-md);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nws-loading-toast .nws-progress-container {
+    height: 4px;
+    margin-top: var(--nws-space-2);
+    background: var(--nws-surface-2);
+}
+
+.nws-loading-toast .nws-progress-text {
+    margin-top: var(--nws-space-1);
+    font-size: var(--nws-font-size-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@keyframes nws-loading-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
 }
 
 .nws-modern-modal {
@@ -536,27 +686,26 @@
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(5, 8, 12, 0.72);
-    backdrop-filter: blur(10px);
+    background: rgba(0, 0, 0, 0.45);
     z-index: 10004;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--nws-font-sans);
 }
 
 .nws-modal-content {
-    background: var(--nws-panel);
+    background: var(--nws-surface);
     width: 92%;
     max-width: 920px;
     max-height: 85vh;
-    border-radius: 18px;
+    border-radius: var(--nws-radius-lg);
     border: 1px solid var(--nws-border);
-    box-shadow: var(--nws-shadow-lg);
+    box-shadow: var(--nws-shadow-md);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: nws-slide-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: nws-slide-up 0.4s var(--nws-ease-out);
 }
 
 .nws-modern-modal .nws-modal-header {
@@ -565,7 +714,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%);
+    background: var(--nws-surface-2);
 }
 
 .nws-header-content {
@@ -600,7 +749,7 @@
     color: var(--nws-text);
     line-height: 1.7;
     font-size: 15px;
-    background: var(--nws-panel);
+    background: var(--nws-surface);
 }
 
 .nws-close-btn {
@@ -610,24 +759,38 @@
     cursor: pointer;
     font-size: 22px;
     padding: 6px;
-    border-radius: 10px;
+    border-radius: var(--nws-radius-sm);
+}
+
+.nws-close-btn:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: 2px;
 }
 
 .nws-modern-modal .nws-close-btn:hover {
-    background: rgba(255, 255, 255, 0.06);
+    background: var(--nws-surface-2);
     color: var(--nws-text);
 }
 
-.nws-error-notification .nws-close-btn {
+.nws-error-notification .nws-error-close-btn {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--nws-text-dim);
+    cursor: pointer;
     font-size: 18px;
-    color: #999;
-    padding: 4px;
+    line-height: 1;
+    padding: 0 4px;
+}
+
+.nws-error-notification .nws-error-close-btn:hover {
+    color: var(--nws-text);
 }
 
 .nws-translation-block {
-    background: var(--nws-panel-lighter);
+    background: var(--nws-surface-2);
     padding: 18px 20px;
-    border-radius: 12px;
+    border-radius: var(--nws-radius-md);
     margin-bottom: 16px;
     border: 1px solid var(--nws-border);
     border-left: 4px solid var(--nws-accent);
@@ -637,9 +800,9 @@
 }
 
 .nws-summary-content {
-    background: var(--nws-panel-lighter);
+    background: var(--nws-surface-2);
     padding: 22px 24px;
-    border-radius: 14px;
+    border-radius: var(--nws-radius-lg);
     border: 1px solid var(--nws-border);
     border-left: 4px solid var(--nws-accent);
     font-size: 16px;
@@ -665,7 +828,7 @@
     border: 1px solid var(--nws-border);
     color: var(--nws-text);
     padding: 12px 14px;
-    border-radius: 12px;
+    border-radius: var(--nws-radius-md);
     cursor: pointer;
     transition: all 0.2s ease;
     font-size: 14px;
@@ -676,7 +839,6 @@
 .nws-translation-option:hover {
     background: var(--nws-panel-lighter);
     border-color: var(--nws-accent);
-    transform: translateY(-1px);
 }
 
 .nws-translation-toggle {
@@ -684,9 +846,9 @@
     align-items: center;
     gap: 10px;
     padding: 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--nws-radius-md);
     border: 1px solid var(--nws-border);
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--nws-surface-2);
     color: var(--nws-text);
     font-size: 14px;
 }
@@ -705,12 +867,12 @@
     font-style: italic !important;
     text-decoration: underline !important;
     font-size: 8px !important;
-    color: #dc3545 !important;
+    color: var(--nws-danger) !important;
     display: block;
     margin: 8px 0;
     padding: 4px 8px;
-    background: rgba(220, 53, 69, 0.1);
-    border-left: 2px solid #dc3545;
+    background: var(--nws-danger-soft);
+    border-left: 2px solid var(--nws-danger);
     border-radius: 4px;
     font-family: inherit;
     line-height: 1.4;
@@ -744,7 +906,7 @@
 .nws-image-wrapper {
     position: relative;
     aspect-ratio: 1/1;
-    background: #000;
+    background: var(--nws-surface-2);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -758,53 +920,56 @@
     transition: transform 0.5s ease;
 }
 
-.nws-image-overlay {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(126, 87, 194, 0);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: var(--nws-transition);
+/* 选中态蒙层：.nws-batch-modal 作用域限定，
+   与图片下载器注入页面 DOM 的 .nws-image-overlay（ImageDownloaderView）解耦 */
+.nws-batch-modal .nws-image-overlay {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    background: transparent !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    pointer-events: auto !important;
+    transition: var(--nws-transition) !important;
 }
 
 .nws-image-checkbox-custom {
     width: 28px;
     height: 28px;
     border-radius: 50%;
-    background: rgba(0, 0, 0, 0.5);
-    border: 2px solid white;
-    color: white;
+    background: var(--nws-danger-soft);
+    border: 2px solid var(--nws-line);
+    color: var(--nws-text);
     display: flex;
     align-items: center;
     justify-content: center;
     opacity: 0.5;
-    transform: scale(0.8);
     transition: var(--nws-transition);
 }
 
 /* 选中状态 */
 .nws-image-item.selected .nws-image-card {
     border-color: var(--nws-accent);
-    box-shadow: 0 0 0 2px var(--nws-accent-glow);
+    box-shadow: 0 0 0 2px var(--nws-accent-soft);
 }
 
-.nws-image-item.selected .nws-image-overlay {
-    background: rgba(126, 87, 194, 0.2);
+/* 选中态蒙层（批量下载卡片内） */
+.nws-batch-modal .nws-image-item.selected .nws-image-overlay {
+    background: var(--nws-accent-soft);
 }
 
 .nws-image-item.selected .nws-image-checkbox-custom {
-    background: var(--nws-accent);
+    background: var(--nws-accent-fill);
+    border-color: var(--nws-accent-fill);
+    color: var(--nws-paper-text);
     opacity: 1;
-    transform: scale(1);
-    border-color: var(--nws-accent);
 }
 
 .nws-image-item:hover .nws-image-thumbnail {
-    transform: scale(1.1);
+    opacity: 0.9;
 }
 
 /* 图片信息 */
@@ -821,7 +986,7 @@
 .nws-image-size {
     font-size: 11px;
     color: var(--nws-text-dim);
-    font-family: monospace;
+    font-family: var(--nws-font-mono);
 }
 
 .nws-image-status {
@@ -869,12 +1034,12 @@
 }
 
 .nws-modal-body::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--nws-ink-2);
 }
 
 /* ===== 进度指示器 ===== */
 .nws-download-progress {
-    background: var(--nws-panel-lighter);
+    background: var(--nws-surface-2);
     border-radius: var(--nws-radius-lg);
     padding: 20px;
     margin-bottom: 20px;
@@ -917,30 +1082,27 @@
 }
 
 .nws-button-primary {
-    background: var(--nws-accent);
-    color: white;
-    box-shadow: 0 4px 15px var(--nws-accent-glow);
+    background: var(--nws-accent-fill);
+    color: var(--nws-paper-text);
 }
 
 .nws-button-primary:hover {
-    background: #8e67d2;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px var(--nws-accent-glow);
+    background: var(--nws-accent-fill-hover);
 }
 
 .nws-button-primary:active {
-    transform: translateY(0);
+    opacity: 0.85;
 }
 
 .nws-button-secondary {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--nws-surface-2);
     color: var(--nws-text);
     border: 1px solid var(--nws-border);
 }
 
 .nws-button-secondary:hover {
-    background: rgba(255, 255, 255, 0.1);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: var(--nws-line);
+    border-color: var(--nws-ink-2);
 }
 
 .nws-button-small {
@@ -950,8 +1112,7 @@
 
 .nws-button.success {
     background: var(--nws-success);
-    color: white;
-    box-shadow: 0 4px 15px rgba(0, 200, 83, 0.3);
+    color: var(--nws-paper-text);
 }
 
 .nws-button:disabled {
@@ -1021,7 +1182,6 @@
 
 .nws-setting-item:hover {
     box-shadow: var(--nws-shadow-sm);
-    transform: translateY(-1px);
 }
 
 .nws-setting-info {
@@ -1054,10 +1214,14 @@
         right: 20px;
     }
     
+    .nws-toolbar-status {
+        right: 20px !important;
+    }
+    
     .nws-toolbar-button {
-        width: 48px;
-        height: 48px;
-        font-size: 1rem;
+        width: 100%;
+        height: 32px;
+        font-size: 0.875rem;
     }
     
     .nws-batch-modal-content {
@@ -1094,6 +1258,10 @@
         right: 12px;
     }
     
+    .nws-toolbar-status {
+        right: 12px !important;
+    }
+    
     .nws-sidebar-content {
         padding: 12px;
     }
@@ -1111,16 +1279,24 @@
     }
 }
 
+@keyframes slideInFromBottom {
+    from {
+        transform: translateY(8px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
 .nws-sidebar.active {
     animation: slideInFromRight 0.3s ease-out;
 }
 
-/* ===== 深色模式增强 ===== */
+/* ===== 深色模式增强 =====
+ * 明暗切换已由 css/tokens.css 的令牌承担，此处仅保留组件级微调。 */
 @media (prefers-color-scheme: dark) {
-    .nws-batch-modal {
-        background: rgba(0, 0, 0, 0.8);
-    }
-    
     .nws-image-thumbnail {
         background: var(--nws-panel-lighter);
     }
@@ -1139,6 +1315,107 @@
     .nws-progress-bar {
         border: 1px solid var(--nws-text);
     }
+    
+    .nws-toolbar-status {
+        border-width: 3px !important;
+    }
+}
+
+/* ===== 状态胶囊（翻译/元素高亮）：折叠态徽标正下方，整块可点即关闭 ===== */
+.nws-toolbar-status {
+    all: initial !important;
+    position: fixed !important;
+    right: 24px !important;
+    top: calc(50% + 38px) !important;
+    z-index: 99999 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+    height: 28px !important;
+    max-width: 176px !important;
+    padding: 0 10px !important;
+    background: var(--nws-mono-bg) !important;
+    color: var(--nws-mono-fg) !important;
+    border: 2px solid var(--nws-accent) !important;
+    border-radius: 999px !important;
+    box-shadow: var(--nws-shadow-sm) !important;
+    font-family: var(--nws-font-sans) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    letter-spacing: 0.02em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    cursor: pointer !important;
+    user-select: none !important;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        border-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out) !important;
+}
+
+/* hidden 属性必须压过 all: initial + display: inline-flex */
+.nws-toolbar-status[hidden] {
+    display: none !important;
+}
+
+/* 运行状态圆点，两模式固定陶土色，无脉冲 */
+.nws-toolbar-status::before {
+    content: "" !important;
+    flex: 0 0 8px !important;
+    width: 8px !important;
+    height: 8px !important;
+    border-radius: 50% !important;
+    background: var(--nws-accent-fill) !important;
+}
+
+.nws-toolbar-status-text {
+    flex: 0 1 auto !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* 显式"关闭"动作段，避免只显示状态导致用户不知道能关 */
+.nws-toolbar-status-action {
+    flex: 0 0 auto !important;
+    padding-left: 6px !important;
+    border-left: 1px solid var(--nws-accent) !important;
+    font-weight: 500 !important;
+}
+
+/* 展开态兜底：面板已含"关闭翻译/高亮"按钮，控件不显示，避免与面板重叠 */
+.nws-toolbar.expanded ~ .nws-toolbar-status {
+    display: none !important;
+}
+
+.nws-toolbar-status:hover {
+    background: var(--nws-accent-fill) !important;
+    border-color: var(--nws-accent-strong) !important;
+    color: var(--nws-paper-text) !important;
+}
+
+.nws-toolbar-status:hover::before {
+    background: var(--nws-paper-text) !important;
+}
+
+.nws-toolbar-status:hover .nws-toolbar-status-action {
+    border-left-color: var(--nws-paper-text) !important;
+}
+
+.nws-toolbar-status:active {
+    background: var(--nws-accent-strong) !important;
+    border-color: var(--nws-accent-strong) !important;
+}
+
+.nws-toolbar-status:focus-visible {
+    outline: 2px solid var(--nws-accent) !important;
+    outline-offset: 2px !important;
+}
+
+/* 元素高亮胶囊默认位置：无工具栏（黑名单兜底）时避免与翻译胶囊重叠；
+   有工具栏时由 JS inline top/left 覆盖 */
+.nws-highlight-status {
+    top: calc(50% + 72px) !important;
 }
 
 /* ===== 减少动画模式 - 仅限插件元素 ===== */
@@ -1146,17 +1423,18 @@
     .nws-root,
     .nws-sidebar,
     .nws-toolbar,
-    .nws-batch-modal {
+    .nws-toolbar *,
+    .nws-toolbar-status,
+    .nws-batch-modal,
+    .nws-batch-modal *,
+    .nws-modern-modal,
+    .nws-loading-overlay,
+    .nws-loading-toast,
+    .nws-loading-toast-spinner,
+    .nws-error-notification,
+    .nws-success-notification {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
-    }
-    
-    .nws-toolbar-button:hover {
-        transform: none;
-    }
-    
-    .nws-image-item:hover {
-        transform: none;
     }
 }

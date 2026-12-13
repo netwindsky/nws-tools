@@ -1,40 +1,8 @@
 /**
- * NWS Tools Modern Design System
- * Aesthetic: Luxury Refined Dark Mode
+ * NWS Tools 组件样式（内容脚本注入）
+ * 设计令牌由 css/tokens.css 提供（manifest 中先于本文件加载）；
+ * 共享原语见 css/ui.css。本文件只消费 var(--nws-*)，不得再定义 :root。
  */
-
-:root {
-    /* Core Colors - Updated to Navy Blue Theme from reference image */
-    --nws-bg: #0d1117;
-    --nws-panel: #1a1f2c;
-    --nws-panel-lighter: #252c3d;
-    --nws-accent: #7e57c2;
-    --nws-accent-glow: rgba(126, 87, 194, 0.3);
-    --nws-text: #ffffff;
-    --nws-text-dim: #9494a0;
-    --nws-border: rgba(255, 255, 255, 0.08);
-    
-    /* Semantic Colors */
-    --nws-success: #00c853;
-    --nws-danger: #ff5252;
-    --nws-warning: #ffd600;
-    --nws-info: #00b0ff;
-    
-    /* Elevations */
-    --nws-shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.2);
-    --nws-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
-    --nws-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.4);
-    
-    /* Layout */
-    --nws-radius-sm: 8px;
-    --nws-radius-md: 12px;
-    --nws-radius-lg: 16px;
-    --nws-radius-xl: 24px;
-    --nws-spacing: 20px;
-    
-    /* Transitions */
-    --nws-transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-}
 
 /* Base Styles - Scoped to NWS elements */
 .nws-root * {
@@ -43,16 +11,14 @@
 
 /* Typography - Always use prefixed classes instead of generic tags */
 
-/* Background Gradients */
+/* Background (Warm Paper: 平涂底色，无渐变无发光) */
 .nws-bg-glow {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
     bottom: 0;
-    background: 
-        radial-gradient(circle at 10% 10%, rgba(126, 87, 194, 0.05) 0%, transparent 40%),
-        radial-gradient(circle at 90% 90%, rgba(126, 87, 194, 0.05) 0%, transparent 40%);
+    background: var(--nws-bg);
     z-index: -1;
     pointer-events: none;
 }
@@ -71,13 +37,11 @@
     border-radius: var(--nws-radius-lg);
     padding: 24px;
     transition: var(--nws-transition);
-    backdrop-filter: blur(20px);
 }
 
 .nws-card:hover {
-    border-color: rgba(255, 255, 255, 0.15);
-    transform: translateY(-2px);
-    box-shadow: var(--nws-shadow-md);
+    border-color: var(--nws-ink-2);
+    box-shadow: var(--nws-shadow-sm);
 }
 
 /* Typography */
@@ -107,7 +71,7 @@
     justify-content: center;
     gap: 10px;
     padding: 12px 24px;
-    border-radius: 12px;
+    border-radius: var(--nws-radius-md);
     font-weight: 600;
     font-size: 15px;
     cursor: pointer;
@@ -117,26 +81,23 @@
 }
 
 .nws-button-primary {
-    background: var(--nws-accent);
-    color: white;
-    box-shadow: 0 4px 15px var(--nws-accent-glow);
+    background: var(--nws-accent-fill);
+    color: var(--nws-paper-text);
 }
 
 .nws-button-primary:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px var(--nws-accent-glow);
-    filter: brightness(1.1);
+    background: var(--nws-accent-fill-hover);
 }
 
 .nws-button-secondary {
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--nws-surface-2);
     color: var(--nws-text);
     border: 1px solid var(--nws-border);
 }
 
 .nws-button-secondary:hover {
-    background: rgba(255, 255, 255, 0.08);
-    border-color: rgba(255, 255, 255, 0.2);
+    background: var(--nws-surface-2);
+    border-color: var(--nws-ink-2);
 }
 
 /* Grid System */
@@ -153,7 +114,7 @@
 .nws-feature-card {
     background: var(--nws-panel);
     border: 1px solid var(--nws-border);
-    border-radius: 20px;
+    border-radius: var(--nws-radius-lg);
     padding: 24px;
     text-align: center;
     transition: var(--nws-transition);
@@ -162,8 +123,7 @@
 
 .nws-feature-card:hover {
     border-color: var(--nws-accent);
-    background: rgba(126, 87, 194, 0.05);
-    transform: translateY(-4px);
+    background: var(--nws-accent-soft);
 }
 
 .nws-feature-icon {
@@ -191,9 +151,9 @@
 }
 
 .nws-stat-card {
-    background: rgba(255, 255, 255, 0.02);
+    background: var(--nws-surface-2);
     border: 1px solid var(--nws-border);
-    border-radius: 16px;
+    border-radius: var(--nws-radius-lg);
     padding: 20px;
     text-align: center;
 }
@@ -228,7 +188,7 @@
 
 .nws-progress {
     height: 8px;
-    background: rgba(255, 255, 255, 0.05);
+    background: var(--nws-surface-2);
     border-radius: 10px;
     overflow: hidden;
 }
@@ -238,7 +198,6 @@
     background: var(--nws-accent);
     border-radius: 10px;
     transition: width 0.5s ease-in-out;
-    box-shadow: 0 0 10px var(--nws-accent-glow);
 }
 
 /* Status Indicator */
@@ -253,12 +212,12 @@
 }
 
 .nws-status-indicator.loading {
-    background: rgba(0, 176, 255, 0.1);
+    background: var(--nws-info-soft);
     color: var(--nws-info);
 }
 
 .nws-status-indicator.success {
-    background: rgba(0, 200, 83, 0.1);
+    background: var(--nws-ok-soft);
     color: var(--nws-success);
 }
 
@@ -295,7 +254,7 @@
 .nws-root::-webkit-scrollbar-thumb:hover,
 .nws-sidebar::-webkit-scrollbar-thumb:hover,
 .nws-batch-modal-content::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.15);
+    background: var(--nws-ink-2);
 }
 
 /* Feature Specific Styles - Translation & Summary */
@@ -309,7 +268,7 @@
 }
 
 .nws-summary-content {
-    background: linear-gradient(135deg, var(--nws-panel) 0%, var(--nws-panel-lighter) 100%);
+    background: var(--nws-panel);
     padding: 20px;
     border-radius: var(--nws-radius-md);
     border-left: 4px solid var(--nws-accent);
@@ -334,14 +293,14 @@
 }
 
 .nws-markdown-content code {
-    background: rgba(255, 255, 255, 0.1);
+    background: var(--nws-surface-2);
     padding: 2px 4px;
     border-radius: 4px;
-    font-family: monospace;
+    font-family: var(--nws-font-mono);
 }
 
 .nws-markdown-content pre {
-    background: rgba(0, 0, 0, 0.3);
+    background: var(--nws-surface-2);
     padding: 12px;
     border-radius: 8px;
     overflow-x: auto;
@@ -356,7 +315,7 @@
     display: block;
     margin: 8px 0;
     padding: 8px 12px;
-    background: rgba(255, 82, 82, 0.1);
+    background: var(--nws-danger-soft);
     border-left: 2px solid var(--nws-danger);
     border-radius: 4px;
     font-family: inherit;

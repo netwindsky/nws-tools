@@ -1,0 +1,135 @@
+/**
+ * tokens.css — NWS Tools 设计令牌（单一来源）
+ * Warm Paper（暖纸）风格：浅色为默认，深色跟随 prefers-color-scheme。
+ * 必须在所有其他 css 之前加载（manifest content_scripts 首位）。
+ */
+
+:root {
+    color-scheme: light dark;
+
+    /* ===== 品牌与语义色（浅色 = 暖纸） ===== */
+    --nws-bg: #EEE7DB;          /* 纸桌背景 */
+    --nws-surface: #FAF6ED;     /* 主纸面 */
+    --nws-surface-2: #E7DCCB;   /* 次级纸面 / 凹陷区 */
+    --nws-ink: #251F18;         /* 深褐墨色 */
+    --nws-ink-2: #6B5F4F;       /* 褪色墨 */
+    --nws-line: #D6C7B4;        /* 暖色描边 */
+    --nws-accent: #B4552F;      /* 陶土：文字/图标/描边 */
+    --nws-accent-soft: #F1DED2; /* 陶土淡底 */
+    /* 填充按钮专用：明暗两套均用陶土色配暖白纸字（AA 4.55:1）；
+       深色下 --nws-accent 变亮，只用于文字/图标/描边 */
+    --nws-accent-fill: #B4552F;
+    --nws-accent-fill-hover: #9F4526;
+    --nws-accent-strong: #9F4526;
+    --nws-paper-text: #FAF6ED;  /* 深底上的暖白纸色 */
+    --nws-ok: #4F6B57;          /* 苔绿 */
+    --nws-ok-soft: #E4EDDF;
+    --nws-danger: #A33A2A;
+    --nws-danger-soft: #F4DED8;
+    --nws-warn: #8A5A18;
+    --nws-warn-soft: #F2E6D0;
+    --nws-info: #4C6275;
+    --nws-info-soft: #E3E9EE;
+
+    /* ===== 品牌字模（.nws-mono 用，字母由页面提供） ===== */
+    --nws-mono-bg: #251F18;
+    --nws-mono-fg: #FAF6ED;
+
+    /* ===== 字体 ===== */
+    --nws-font-sans: "Segoe UI", "PingFang SC", "Microsoft YaHei", -apple-system,
+        BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    --nws-font-serif: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC",
+        SimSun, Georgia, serif;
+    --nws-font-mono: "Cascadia Code", Consolas, "SF Mono", Monaco, monospace;
+    --nws-font-size-xs: 12px;
+    --nws-font-size-sm: 13px;
+    --nws-font-size-md: 14px;
+    --nws-font-size-lg: 16px;
+    --nws-font-size-xl: 20px;
+
+    /* ===== 间距（4 的倍数） ===== */
+    --nws-space-1: 4px;
+    --nws-space-2: 8px;
+    --nws-space-3: 12px;
+    --nws-space-4: 16px;
+    --nws-space-6: 24px;
+    --nws-space-8: 32px;
+
+    /* ===== 圆角（暖纸：6/8/10） ===== */
+    --nws-radius-sm: 6px;
+    --nws-radius-md: 8px;
+    --nws-radius-lg: 10px;
+
+    /* ===== 阴影（两级，暖色，无发光） ===== */
+    --nws-shadow-sm: 0 1px 2px rgba(37, 31, 24, 0.06);
+    --nws-shadow-md: 0 12px 32px rgba(37, 31, 24, 0.10);
+    --nws-shadow-badge: 0 2px 4px rgba(37, 31, 24, 0.18), 0 8px 22px rgba(37, 31, 24, 0.22);
+
+    /* ===== 动效 ===== */
+    --nws-duration-fast: 150ms;
+    --nws-duration-base: 200ms;
+    --nws-ease-out: cubic-bezier(0, 0, 0.2, 1);
+
+    /* ===== 层级 ===== */
+    --nws-z-overlay: 99999;
+    --nws-z-modal: 10001;
+    --nws-z-toast: 10002;
+
+    /* ===== 兼容别名（旧内容脚本 CSS 仍在消费，勿删） =====
+     * Warm Paper 下旧语义直接映射到新语义，颜色随之整体换为暖纸系：
+     *   --nws-bg      页面底      -> --nws-bg      #EEE7DB
+     *   --nws-panel   面板/卡片底 -> --nws-surface #FAF6ED
+     *   --nws-panel-lighter 次级面板底 -> --nws-surface-2 #E7DCCB
+     *   --nws-text    主文字      -> --nws-ink     #251F18
+     *   --nws-text-dim 次文字     -> --nws-ink-2   #6B5F4F
+     *   --nws-border  边框        -> --nws-line    #D6C7B4
+     *   --nws-success -> --nws-ok；--nws-danger -> --nws-danger
+     *   --nws-warning -> --nws-warn；--nws-info -> --nws-info
+     */
+    --nws-panel: var(--nws-surface);
+    --nws-panel-lighter: var(--nws-surface-2);
+    --nws-text: var(--nws-ink);
+    --nws-text-dim: var(--nws-ink-2);
+    --nws-border: var(--nws-line);
+    --nws-success: var(--nws-ok);
+    --nws-warning: var(--nws-warn);
+    --nws-accent-glow: transparent; /* 移除发光语言：保留变量名以兼容旧引用 */
+    --nws-radius-xl: var(--nws-radius-lg);
+    --nws-spacing: var(--nws-space-4);
+    --nws-transition: all var(--nws-duration-base) var(--nws-ease-out);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        /* 暖夜纸：深褐底色，陶土提亮为可读的暖橙 */
+        --nws-bg: #17130F;
+        --nws-surface: #211B15;
+        --nws-surface-2: #2A231B;
+        --nws-ink: #F0E7DB;
+        --nws-ink-2: #B9AB99;
+        --nws-line: #3A3128;
+        --nws-accent: #E08A64;
+        --nws-accent-soft: #3A241B;
+        /* 填充按钮仍用陶土原色配暖白纸字，对比度不随深色模式下降 */
+        --nws-accent-fill: #B4552F;
+        --nws-accent-fill-hover: #9F4526;
+        --nws-accent-strong: #9F4526;
+        --nws-paper-text: #FAF6ED;
+        --nws-ok: #86B394;
+        --nws-ok-soft: #1C2A22;
+        --nws-danger: #E58A7A;
+        --nws-danger-soft: #3A211D;
+        --nws-warn: #D9A15E;
+        --nws-warn-soft: #332615;
+        --nws-info: #9BB7D4;
+        --nws-info-soft: #1D2A35;
+
+        /* 深色下字模反白：深字浅底 */
+        --nws-mono-bg: #F0E7DB;
+        --nws-mono-fg: #17130F;
+
+        --nws-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+        --nws-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55);
+        --nws-shadow-badge: 0 2px 4px rgba(0, 0, 0, 0.45), 0 8px 22px rgba(0, 0, 0, 0.55);
+    }
+}

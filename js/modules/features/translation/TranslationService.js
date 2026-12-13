@@ -9,6 +9,9 @@
             this.fallbackTranslate = typeof options.translateText === 'function'
                 ? options.translateText
                 : null;
+            this.refreshConfig = typeof options.refreshConfig === 'function'
+                ? options.refreshConfig
+                : null;
         }
 
         getCurrentConfig() {
@@ -41,21 +44,67 @@
             return chunks;
         }
 
-        async callOllama(messages, model, onStream = null) {
+        async callOllama(messages, model, onStream = null, signal = null, refreshAttempted = false) {
             const config = this.getCurrentConfig();
             const targetModel = model || config.defaultModel;
             const endpoint = config.ollamaEndpoint;
             const useStream = onStream !== null;
 
+            if (!endpoint || !String(endpoint).trim() || !targetModel || !String(targetModel).trim()) {
+                // 配置为空时先刷新一次再校验；每次调用最多刷新一次（无递归）
+                if (this.refreshConfig && !refreshAttempted) {
+                    try {
+                        await this.refreshConfig();
+                    } catch (error) {
+                        console.warn('[TranslationService] 刷新模型配置失败:', error);
+                    }
+                    const refreshed = this.getCurrentConfig();
+                    if (refreshed.ollamaEndpoint && String(refreshed.ollamaEndpoint).trim() &&
+                        refreshed.defaultModel && String(refreshed.defaultModel).trim()) {
+                        return await this.callOllama(messages, model, onStream, signal, true);
+                    }
+                }
+
+                const fallback = '未配置翻译模型，请在设置中选择 AI 模型';
+                const message = (typeof window !== 'undefined' && window.I18nService && typeof window.I18nService.t === 'function')
+                    ? window.I18nService.t('translation_not_configured', null, fallback)
+                    : fallback;
+                throw new Error(message);
+            }
+
+            const headers = (window.AIModelConfig && typeof window.AIModelConfig.getHeaders === 'function')
+                ? window.AIModelConfig.getHeaders(config.apiKey)
+                : { 'Content-Type': 'application/json' };
+
+            // 构造 fetch 用 signal：调用方 signal + 60s 超时
+            let fetchSignal = signal || null;
+            try {
+                if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+                    const timeoutSignal = AbortSignal.timeout(60000);
+                    if (signal) {
+                        fetchSignal = typeof AbortSignal.any === 'function'
+                            ? AbortSignal.any([signal, timeoutSignal])
+                            : signal; // 无 any 时优先保证"停止可中止"，放弃超时
+                    } else {
+                        fetchSignal = timeoutSignal;
+                    }
+                }
+            } catch (e) {
+                fetchSignal = signal || null;
+            }
+
+            // 注意：此处没有 catch/重试/回落分支，AbortError 会直接向上传播，
+            // 不会触发模型刷新重试（refreshAttempted 仅在配置为空时使用）。
             const response = await fetch(endpoint, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: headers,
                 body: JSON.stringify({
                     model: targetModel,
                     messages: messages,
                     stream: useStream,
                     temperature: 0.3
-                })
+                }),
+                signal: fetchSignal
             });
 
             if (!response.ok) {
@@ -86,44 +135,72 @@
             const reader = body.getReader();
             const decoder = new TextDecoder();
             let fullContent = '';
+            let buffer = '';
 
             try {
                 while (true) {
                     const { done, value } = await reader.read();
                     if (done) break;
 
-                    const chunk = decoder.decode(value, { stream: true });
-                    const lines = chunk.split('\n').filter(line => line.trim() !== '');
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop();
 
                     for (const line of lines) {
-                        if (line.startsWith('data: ')) {
-                            const data = line.slice(6);
-                            if (data === '[DONE]') continue;
+                        const trimmed = line.trim();
+                        if (!trimmed.startsWith('data: ')) continue;
+                        const data = trimmed.slice(6);
+                        if (data === '[DONE]') continue;
 
-                            try {
-                                const parsed = JSON.parse(data);
-                                let content = '';
+                        try {
+                            const parsed = JSON.parse(data);
+                            let content = '';
 
-                                // OpenAI 格式
-                                if (parsed.choices && parsed.choices[0]?.delta?.content) {
-                                    content = parsed.choices[0].delta.content;
-                                }
-                                // Ollama 原生格式
-                                else if (parsed.message?.content) {
-                                    content = parsed.message.content;
-                                }
-                                else if (parsed.response) {
-                                    content = parsed.response;
-                                }
-
-                                if (content) {
-                                    fullContent += content;
-                                    onStream(content, fullContent);
-                                }
-                            } catch (e) {
-                                console.warn('[TranslationService] 解析流数据失败:', line, e);
+                            // OpenAI 格式
+                            if (parsed.choices && parsed.choices[0]?.delta?.content) {
+                                content = parsed.choices[0].delta.content;
                             }
+                            // Ollama 原生格式
+                            else if (parsed.message?.content) {
+                                content = parsed.message.content;
+                            }
+                            else if (parsed.response) {
+                                content = parsed.response;
+                            }
+
+                            if (content) {
+                                fullContent += content;
+                                onStream(content, fullContent);
+                            }
+                        } catch (e) {
+                            console.warn('[TranslationService] 解析流数据失败:', data, e);
                         }
+                    }
+                }
+
+                // 处理末尾可能没有换行符的残留行
+                const tail = buffer.trim();
+                if (tail.startsWith('data: ') && tail.slice(6) !== '[DONE]') {
+                    try {
+                        const parsed = JSON.parse(tail.slice(6));
+                        let content = '';
+
+                        if (parsed.choices && parsed.choices[0]?.delta?.content) {
+                            content = parsed.choices[0].delta.content;
+                        }
+                        else if (parsed.message?.content) {
+                            content = parsed.message.content;
+                        }
+                        else if (parsed.response) {
+                            content = parsed.response;
+                        }
+
+                        if (content) {
+                            fullContent += content;
+                            onStream(content, fullContent);
+                        }
+                    } catch (e) {
+                        console.warn('[TranslationService] 解析流尾部失败:', tail, e);
                     }
                 }
             } finally {
@@ -133,7 +210,7 @@
             return fullContent;
         }
 
-        async translateTextRequest(text, onStream = null) {
+        async translateTextRequest(text, onStream = null, signal = null) {
             const config = this.getCurrentConfig();
             const service = config.service || 'ai';
 
@@ -144,11 +221,11 @@
                     return await this.translateWithDeepL(text);
                 case 'ai':
                 default:
-                    return await this.translateWithAI(text, onStream);
+                    return await this.translateWithAI(text, onStream, signal);
             }
         }
 
-        async translateWithAI(text, onStream = null) {
+        async translateWithAI(text, onStream = null, signal = null) {
             const config = this.getCurrentConfig();
             const chunks = this.splitTextIntoChunks(text, config.maxChunkSize);
             const results = [];
@@ -163,9 +240,9 @@
                         chunkResult = fullContent;
                         onStream(content, fullContent);
                     };
-                    chunkResult = await this.callOllama(messages, null, chunkOnStream);
+                    chunkResult = await this.callOllama(messages, null, chunkOnStream, signal);
                 } else {
-                    chunkResult = await this.callOllama(messages);
+                    chunkResult = await this.callOllama(messages, null, null, signal);
                 }
 
                 const cleanedResult = this.cleanTranslationResult(chunkResult);

@@ -4,327 +4,179 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>NWS Tools</title>
-    <style>
-        :root {
-            --nws-bg: #0d1117;
-            --nws-panel: #1a1f2c;
-            --nws-accent: #7e57c2;
-            --nws-accent-glow: rgba(126, 87, 194, 0.3);
-            --nws-text: #ffffff;
-            --nws-text-dim: #9494a0;
-            --nws-border: rgba(255, 255, 255, 0.08);
-            --nws-success: #00c853;
-            --nws-danger: #ff5252;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
-
-        body {
-            width: 360px;
-            background: var(--nws-bg);
-            color: var(--nws-text);
-            overflow: hidden;
-        }
-
-        .app-container {
-            padding: 20px;
-            background: radial-gradient(circle at top right, var(--nws-accent-glow), transparent 70%);
-        }
-
-        header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 24px;
-        }
-
-        .logo {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .logo-icon {
-            width: 32px;
-            height: 32px;
-            background: var(--nws-accent);
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 15px var(--nws-accent-glow);
-        }
-
-        .logo-text {
-            font-size: 18px;
-            font-weight: 700;
-            letter-spacing: -0.5px;
-        }
-
-        .status-badge {
-            font-size: 11px;
-            padding: 4px 10px;
-            background: rgba(0, 200, 83, 0.1);
-            color: var(--nws-success);
-            border-radius: 20px;
-            border: 1px solid rgba(0, 200, 83, 0.2);
-        }
-
-        .feature-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 12px;
-            margin-bottom: 24px;
-        }
-
-        .feature-card {
-            background: var(--nws-panel);
-            border: 1px solid var(--nws-border);
-            border-radius: 16px;
-            padding: 16px;
-            cursor: pointer;
-            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .feature-card:hover {
-            border-color: var(--nws-accent);
-            transform: translateY(-2px);
-            background: rgba(126, 87, 194, 0.05);
-        }
-
-        .card-icon {
-            width: 36px;
-            height: 36px;
-            border-radius: 10px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 18px;
-        }
-
-        .card-info h3 {
-            font-size: 14px;
-            font-weight: 600;
-            margin-bottom: 4px;
-        }
-
-        .card-info p {
-            font-size: 11px;
-            color: var(--nws-text-dim);
-        }
-
-        .actions-list {
-            background: var(--nws-panel);
-            border: 1px solid var(--nws-border);
-            border-radius: 16px;
-            overflow: hidden;
-            margin-bottom: 20px;
-        }
-
-        .action-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 14px 16px;
-            border-bottom: 1px solid var(--nws-border);
-            transition: background 0.2s;
-            cursor: pointer;
-        }
-
-        .action-item:last-child {
-            border-bottom: none;
-        }
-
-        .action-item:hover {
-            background: rgba(255, 255, 255, 0.03);
-        }
-
-        .action-info {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .action-info span {
-            font-size: 13px;
-            font-weight: 500;
-        }
-
-        .btn-exec {
-            background: var(--nws-accent);
-            color: white;
-            border: none;
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 11px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: transform 0.2s;
-        }
-
-        .btn-exec:hover {
-            transform: scale(1.05);
-        }
-
-        footer {
-            display: flex;
-            gap: 10px;
-        }
-
-        .footer-btn {
-            flex: 1;
-            background: transparent;
-            border: 1px solid var(--nws-border);
-            color: var(--nws-text-dim);
-            padding: 10px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 500;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
-            transition: all 0.2s;
-        }
-
-        .footer-btn:hover {
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--nws-text);
-            border-color: var(--nws-text-dim);
-        }
-
-        /* Notifications */
-        .toast {
-            position: fixed;
-            bottom: -50px;
-            left: 20px;
-            right: 20px;
-            background: var(--nws-accent);
-            padding: 12px;
-            border-radius: 12px;
-            text-align: center;
-            font-size: 13px;
-            font-weight: 500;
-            transition: bottom 0.4s cubic-bezier(0.68, -0.55, 0.27, 1.55);
-            z-index: 100;
-        }
-
-        .toast.show {
-            bottom: 20px;
-        }
-
-        /* Specific Icons Colors */
-        .icon-dl { background: rgba(126, 87, 194, 0.15); color: #7e57c2; }
-        .icon-ts { background: rgba(33, 150, 243, 0.15); color: #2196f3; }
-        .icon-sm { background: rgba(0, 200, 83, 0.15); color: #00c853; }
-        .icon-hl { background: rgba(255, 171, 0, 0.15); color: #ffab00; }
-
-    </style>
+    <link rel="stylesheet" href="../css/tokens.css">
+    <link rel="stylesheet" href="../css/ui.css">
+    <link rel="stylesheet" href="../css/popup.css">
 </head>
-<body>
-    <div class="app-container">
-        <header>
-            <div class="logo">
-                <div class="logo-icon">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path>
-                    </svg>
-                </div>
-                <span class="logo-text" data-i18n="popup_title">NWS Tools</span>
-            </div>
-            <div class="status-badge" data-i18n="popup_status_active">Active</div>
-        </header>
-
-        <div class="feature-grid">
-            <div class="feature-card" id="card-download">
-                <div class="card-icon icon-dl">📥</div>
-                <div class="card-info">
-                    <h3 data-i18n="feature_batch_download_title">图片批量下载</h3>
-                    <p data-i18n="feature_batch_download_desc">一键提取高清图</p>
-                </div>
-            </div>
-            <div class="feature-card" id="card-highlight">
-                <div class="card-icon icon-hl">🎯</div>
-                <div class="card-info">
-                    <h3 data-i18n="feature_highlight_title">元素高亮</h3>
-                    <p data-i18n="feature_highlight_desc">深度解析页面结构</p>
-                </div>
-            </div>
+<body class="nws-popup">
+    <header class="nws-popup-header">
+        <span class="nws-mono" aria-hidden="true">N</span>
+        <div class="nws-popup-header-text">
+            <h1 class="nws-popup-title" data-i18n="popup_title">NWS Tools</h1>
+            <p class="nws-popup-context" id="nws-popup-context" data-i18n="popup_current_page">当前页面</p>
         </div>
+    </header>
 
-        <div class="actions-list">
-            <div class="action-item" id="item-translate">
-                <div class="action-info">
-                    <div class="card-icon icon-ts" style="width:24px;height:24px;font-size:14px">🌐</div>
-                    <span data-i18n="action_translate_page">网页翻译</span>
-                </div>
-                <button class="btn-exec" data-i18n="btn_execute">执行</button>
-            </div>
-            <div class="action-item" id="item-summary">
-                <div class="action-info">
-                    <div class="card-icon icon-sm" style="width:24px;height:24px;font-size:14px">📋</div>
-                    <span data-i18n="action_page_summary">内容总结</span>
-                </div>
-                <button class="btn-exec" data-i18n="btn_execute">执行</button>
-            </div>
-        </div>
-
-        <footer>
-            <button class="footer-btn" id="btn-options">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
-                <span data-i18n="footer_settings">设置</span>
+    <ul class="nws-popup-list">
+        <li class="nws-popup-row" data-nws-row="downloadAllImages">
+            <span class="nws-popup-row-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+            </span>
+            <span class="nws-popup-row-main">
+                <span class="nws-popup-row-title" data-i18n="toolsbar_modal_batch_title">批量下载图片</span>
+                <span class="nws-popup-row-desc" data-i18n="popup_download_desc">提取当前页面的图片并选择下载</span>
+            </span>
+            <button type="button" class="nws-btn nws-popup-row-btn" data-nws-run="downloadAllImages" aria-label="批量下载图片" title="批量下载图片" data-i18n-aria-label="toolsbar_modal_batch_title" data-i18n-title="toolsbar_modal_batch_title">
+                <svg class="nws-popup-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+                <svg class="nws-popup-btn-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                </svg>
             </button>
-            <button class="footer-btn" id="btn-dashboard">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-                <span data-i18n="footer_dashboard">控制面板</span>
+        </li>
+        <li class="nws-popup-row" data-nws-row="toggleElementHighlight">
+            <span class="nws-popup-row-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="22" y1="12" x2="18" y2="12"></line>
+                    <line x1="6" y1="12" x2="2" y2="12"></line>
+                    <line x1="12" y1="6" x2="12" y2="2"></line>
+                    <line x1="12" y1="22" x2="12" y2="18"></line>
+                </svg>
+            </span>
+            <span class="nws-popup-row-main">
+                <span class="nws-popup-row-title" data-i18n="toolsbar_button_highlight">元素高亮</span>
+                <span class="nws-popup-row-desc" data-i18n="popup_highlight_desc">开启后悬停查看元素信息，右键复制选择器</span>
+            </span>
+            <button type="button" class="nws-btn nws-popup-row-btn" data-nws-run="toggleElementHighlight" aria-label="元素高亮" title="元素高亮" data-i18n-aria-label="toolsbar_button_highlight" data-i18n-title="toolsbar_button_highlight">
+                <svg class="nws-popup-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+                <svg class="nws-popup-btn-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                </svg>
             </button>
-        </footer>
+        </li>
+        <li class="nws-popup-row" data-nws-row="translatePage">
+            <span class="nws-popup-row-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="2" y1="12" x2="22" y2="12"></line>
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+            </span>
+            <span class="nws-popup-row-main">
+                <span class="nws-popup-row-title" data-i18n="action_translate_page">网页翻译</span>
+                <span class="nws-popup-row-desc" data-i18n="popup_translate_desc">替换或对照翻译当前页面内容</span>
+            </span>
+            <button type="button" class="nws-btn nws-popup-row-btn" data-nws-run="translatePage" aria-label="网页翻译" title="网页翻译" data-i18n-aria-label="action_translate_page" data-i18n-title="action_translate_page">
+                <svg class="nws-popup-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+                <svg class="nws-popup-btn-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                </svg>
+            </button>
+        </li>
+        <li class="nws-popup-row" data-nws-row="summarizePage">
+            <span class="nws-popup-row-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14 2 14 8 20 8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                </svg>
+            </span>
+            <span class="nws-popup-row-main">
+                <span class="nws-popup-row-title" data-i18n="action_page_summary">内容总结</span>
+                <span class="nws-popup-row-desc" data-i18n="popup_summary_desc">分析当前页面内容并生成要点总结</span>
+            </span>
+            <button type="button" class="nws-btn nws-popup-row-btn" data-nws-run="summarizePage" aria-label="内容总结" title="内容总结" data-i18n-aria-label="action_page_summary" data-i18n-title="action_page_summary">
+                <svg class="nws-popup-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+                <svg class="nws-popup-btn-spinner" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <line x1="12" y1="2" x2="12" y2="6"></line>
+                    <line x1="12" y1="18" x2="12" y2="22"></line>
+                    <line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line>
+                    <line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line>
+                    <line x1="2" y1="12" x2="6" y2="12"></line>
+                    <line x1="18" y1="12" x2="22" y2="12"></line>
+                    <line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line>
+                    <line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line>
+                </svg>
+            </button>
+        </li>
+        <li class="nws-popup-row" id="nws-popup-source-builder-row">
+            <span class="nws-popup-row-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 5v14"></path>
+                    <path d="M5 12h14"></path>
+                </svg>
+            </span>
+            <span class="nws-popup-row-main">
+                <span class="nws-popup-row-title" data-i18n="popup_source_builder_title">添加抓取源</span>
+                <span class="nws-popup-row-desc" data-i18n="popup_source_builder_desc">分析当前页面列表、字段、标签与规则，直接导入抓取源。</span>
+            </span>
+            <button type="button" class="nws-btn nws-popup-row-btn" id="nws-popup-source-builder" data-nws-open-panel="builder" aria-label="打开" title="打开" data-i18n-aria-label="popup_source_builder_btn" data-i18n-title="popup_source_builder_btn">
+                <svg class="nws-popup-btn-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="9 18 15 12 9 6"></polyline>
+                </svg>
+            </button>
+        </li>
+    </ul>
 
-        <div id="notification" class="toast" data-i18n="toast_operation_triggered">操作已触发</div>
-    </div>
+    <footer class="nws-popup-footer">
+        <button type="button" class="nws-btn nws-btn-ghost nws-popup-footer-btn" id="nws-popup-options">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+            <span data-i18n="footer_settings">设置</span>
+        </button>
+        <button type="button" class="nws-btn nws-btn-ghost nws-popup-footer-btn" id="nws-popup-panel">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="15" y1="3" x2="15" y2="21"></line>
+            </svg>
+            <span data-i18n="footer_dashboard">控制面板</span>
+        </button>
+        <span class="nws-popup-version" id="nws-popup-version">v1.5</span>
+    </footer>
+
+    <div class="nws-toast-stack nws-popup-toasts" id="nws-popup-toasts"></div>
+    <div class="nws-sr-only" role="status" aria-live="polite" id="nws-popup-live"></div>
 
     <!-- UI Internationalization Helper -->
+    <script src="../js/i18n/catalog.js"></script>
+    <script src="../js/services/i18n/I18nService.js"></script>
     <script src="../js/utils/ui-i18n.js"></script>
-    
-    <script>
-        // Simple UI interactions
-        const notify = (msg) => {
-            const toast = document.getElementById('notification');
-            toast.textContent = msg;
-            toast.classList.add('show');
-            setTimeout(() => toast.classList.remove('show'), 2000);
-        };
-
-        document.querySelectorAll('.btn-exec, .feature-card').forEach(el => {
-            el.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const action = el.id || el.parentElement.id;
-                // Use i18n message if possible, otherwise fallback
-                const msg = chrome.i18n.getMessage('toast_operation_triggered') || '操作已触发';
-                notify(`${msg}: ${action.split('-')[1]}`);
-            });
-        });
-
-        document.getElementById('btn-options').addEventListener('click', () => {
-            if (chrome.runtime.openOptionsPage) {
-                chrome.runtime.openOptionsPage();
-            } else {
-                window.open(chrome.runtime.getURL('html/options.html'));
-            }
-        });
-
-        document.getElementById('btn-dashboard').addEventListener('click', () => {
-            window.open(chrome.runtime.getURL('html/control-panel.html'));
-        });
-    </script>
+    <script src="../js/app/popup.js"></script>
 </body>
 </html>

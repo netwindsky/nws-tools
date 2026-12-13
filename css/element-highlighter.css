@@ -1,42 +1,44 @@
 /**
  * 元素高亮模块样式
  * 从ElementHighlighterModule.js中分离出来的样式定义
+ * 颜色/字体/圆角/阴影取自 manifest 先行加载的 css/tokens.css。
+ * 根级定位与 z-index 保留 !important 以隔离宿主页面样式；
+ * 高亮边框色为运行时注入（ElementHighlighterView 的 inline style，
+ * 使用 config.highlightColor），不在此文件硬编码。
  */
 
 /* 工具提示 */
 .nws-tooltip {
     position: fixed;
-    background: var(--nws-panel); /* 使用深藏蓝面板色 */
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    color: var(--nws-text);
+    background: var(--nws-surface);
+    color: var(--nws-ink);
     padding: 10px 14px;
-    border-radius: 12px;
+    border-radius: var(--nws-radius-md);
     font-size: 12px;
-    font-family: 'SF Pro Display', -apple-system, sans-serif;
+    font-family: var(--nws-font-mono);
     z-index: 999999;
     max-width: 320px;
     word-wrap: break-word;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    border: 1px solid var(--nws-line);
+    box-shadow: var(--nws-shadow-md);
 }
 
 .nws-tooltip-tag {
-    color: var(--nws-accent); /* 使用主题紫色 */
+    color: var(--nws-accent);
     font-weight: 600;
     margin-bottom: 4px;
 }
 
 .nws-tooltip-path {
-    color: var(--nws-text-dim);
+    color: var(--nws-ink-2);
     font-size: 11px;
-    font-family: monospace;
+    font-family: var(--nws-font-mono);
     margin-top: 6px;
-    opacity: 0.8;
+    opacity: 0.9;
 }
 
 .nws-tooltip-text {
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--nws-ink-2);
     margin-top: 6px;
     font-style: italic;
     border-left: 2px solid var(--nws-accent);
@@ -48,20 +50,18 @@
     position: fixed;
     top: 24px;
     right: 24px;
-    background: var(--nws-panel);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 16px;
+    background: var(--nws-surface);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-lg);
     padding: 16px;
     font-size: 13px;
-    font-family: 'SF Pro Display', -apple-system, sans-serif;
+    font-family: var(--nws-font-sans);
     z-index: 999999;
     width: 280px;
     max-height: 500px;
     overflow-y: auto;
-    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
-    color: var(--nws-text);
+    box-shadow: var(--nws-shadow-md);
+    color: var(--nws-ink);
 }
 
 .nws-style-info::-webkit-scrollbar {
@@ -69,15 +69,15 @@
 }
 
 .nws-style-info::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
+    background: var(--nws-line);
+    border-radius: var(--nws-radius-sm);
 }
 
 .nws-style-title {
     font-size: 14px;
     font-weight: 600;
     margin-bottom: 12px;
-    color: #ffffff;
+    color: var(--nws-ink);
     display: flex;
     align-items: center;
     gap: 8px;
@@ -88,7 +88,7 @@
     width: 3px;
     height: 14px;
     background: var(--nws-accent);
-    border-radius: 2px;
+    border-radius: var(--nws-radius-sm);
 }
 
 .nws-style-item {
@@ -97,19 +97,19 @@
     justify-content: space-between;
     align-items: baseline;
     padding: 4px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid var(--nws-line);
 }
 
 .nws-style-prop {
-    color: var(--nws-text-dim);
+    color: var(--nws-ink-2);
     font-weight: normal;
-    font-family: monospace;
+    font-family: var(--nws-font-mono);
     font-size: 12px;
 }
 
 .nws-style-value {
-    color: #ffffff;
-    font-family: monospace;
+    color: var(--nws-ink);
+    font-family: var(--nws-font-mono);
     font-size: 12px;
     text-align: right;
     word-break: break-all;
@@ -119,51 +119,61 @@
 /* 按钮组 */
 .nws-button-group {
     position: fixed;
-    background: var(--nws-panel);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 12px;
+    background: var(--nws-surface);
+    border: 1px solid var(--nws-line);
+    border-radius: var(--nws-radius-md);
     padding: 8px;
     z-index: 999999;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--nws-shadow-md);
     display: flex;
     flex-direction: column;
     gap: 4px;
 }
 
 .nws-button-group button {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
-    padding: 8px 16px;
+    padding: 8px 12px;
     border: none;
-    border-radius: 8px;
+    border-radius: var(--nws-radius-sm);
     background: transparent;
-    color: var(--nws-text);
+    color: var(--nws-ink);
     cursor: pointer;
     font-size: 12px;
     font-weight: 500;
+    font-family: var(--nws-font-sans);
     text-align: left;
-    transition: all 0.2s ease;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out);
 }
 
 .nws-button-group button:hover {
-    background: rgba(255, 255, 255, 0.06);
-    color: #ffffff;
+    background: var(--nws-surface-2);
+}
+
+.nws-button-group button:focus-visible {
+    outline: 2px solid var(--nws-accent);
+    outline-offset: -2px;
 }
 
 .nws-button-group button:active {
-    background: var(--nws-accent-glow);
-    transform: scale(0.98);
+    opacity: 0.85;
 }
 
 .nws-button-group button:last-child {
     margin-bottom: 0;
 }
 
-/* 元素高亮边框 */
+/* 元素高亮边框：颜色由 ElementHighlighterView 的 inline style 注入
+   （config.highlightColor，默认值在 ElementHighlighterModule.js），
+   此处不重复声明 outline/box-shadow，避免硬编码色与注入值冲突。 */
 .nws-element-highlight {
-    outline: 1px solid #42b883 !important;
-    outline-offset: 1px;
-    box-shadow: 0 0 0 1px #42b883 !important;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nws-button-group button {
+        transition: none;
+    }
 }

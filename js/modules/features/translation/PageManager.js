@@ -30,6 +30,14 @@
             this.pendingElements = new Set();
             this.processingTimer = null;
             this.isObserving = false;
+
+            // 会话控制：epoch 单调递增，stop 时 abort 在途请求
+            this.translationEpoch = 0;
+            this.requestController = null;
+
+            // 配置级错误锁存：同一 epoch 内只提示一次，之后不再创建卡片
+            this.fatalError = null;
+            this._fatalNotifiedEpoch = -1;
             
             // SPA URL 监听
             this.lastUrl = location.href;
@@ -43,6 +51,10 @@
         start(mode = 'bilingual') {
             if (this.isObserving) return;
             this.isObserving = true;
+            this.translationEpoch += 1;
+            this.fatalError = null;
+            this._fatalNotifiedEpoch = -1;
+            this.requestController = typeof AbortController !== 'undefined' ? new AbortController() : null;
             this.processedNodes = new WeakSet();
 
             // 1. 启动 IntersectionObserver
@@ -67,6 +79,11 @@
          * 停止全页翻译并清理
          */
         stop() {
+            this.translationEpoch += 1;
+            if (this.requestController) {
+                try { this.requestController.abort(); } catch (e) { /* noop */ }
+                this.requestController = null;
+            }
             this.isObserving = false;
             
             if (this.observer) {
@@ -158,10 +175,12 @@
         }
 
         scheduleProcessing() {
-            if (this.processingTimer) clearTimeout(this.processingTimer);
+            // 节流：已有计时器就不再重置，持续变更时才不会永远等不到执行
+            if (this.processingTimer) return;
             this.processingTimer = setTimeout(() => {
+                this.processingTimer = null;
                 this.processPendingElements();
-            }, 1000); // 防抖 1秒
+            }, 1000);
         }
 
         processPendingElements() {
@@ -179,6 +198,7 @@
 
         processElements(root) {
             if (!root || this.utils.isSkippableElement(root)) return;
+            if (root.closest && root.closest('.nws-bilingual-wrapper, .nws-translation-style')) return;
             
             // 如果是大容器，遍历子节点
             const walker = document.createTreeWalker(
@@ -187,6 +207,8 @@
                 {
                     acceptNode: (node) => {
                         if (this.utils.isSkippableElement(node)) return NodeFilter.FILTER_REJECT;
+                        // 已有译文卡片/双语包装的元素不再进入翻译流程（防二次翻译）
+                        if (node.closest && node.closest('.nws-bilingual-wrapper, .nws-translation-style')) return NodeFilter.FILTER_REJECT;
                         // 如果元素本身是叶子节点容器（包含文本），或者是需要独立翻译的块
                         if (this.hasDirectText(node)) {
                             return NodeFilter.FILTER_ACCEPT;
@@ -221,19 +243,26 @@
             return false;
         }
 
+        notifyFatal(error) {
+            const epoch = this.translationEpoch;
+            if (this._fatalNotifiedEpoch === epoch) return;
+            this._fatalNotifiedEpoch = epoch;
+            const message = (error && error.message) ? error.message : '翻译不可用';
+            try {
+                this.module.notification?.show(message);
+            } catch (e) {
+                console.warn('[PageManager] 致命错误提示失败:', e);
+            }
+        }
+
         processElement(element) {
+            if (element.closest && element.closest('.nws-bilingual-wrapper, .nws-translation-style')) return;
             if (this.processedNodes.has(element)) return;
             this.processedNodes.add(element);
 
             // 获取文本节点项
             const textItems = this.getTextItems(element);
             if (!textItems.length) return;
-
-            // 过滤已翻译的（避免重复）
-            // 这里简单判断：如果元素内已经包含了 nws-translation-block，则不再处理
-            if (element.querySelector('.nws-translation-block') || element.querySelector('.nws-translation-inline')) {
-                return;
-            }
 
             // 执行翻译
             const originalText = textItems.map(item => item.original).join('\n\n'); // 简单合并，或根据布局复杂处理
@@ -246,29 +275,83 @@
             // 页面翻译使用严格的过滤规则（shouldTranslateText）
             if (!this.utils.shouldTranslateText(fullText)) return;
 
-            console.log(`[PageManager] processElement: 提交翻译任务, 文本长度=${fullText.length}, 文本="${fullText.substring(0, 50)}..."`);
+            // 配置级错误锁存：已锁存则不再创建卡片；否则前置校验运行时配置
+            if (this.fatalError) return;
+            try {
+                this.module.ensureModelConfigured();
+            } catch (error) {
+                this.fatalError = error;
+                this.notifyFatal(error);
+                return;
+            }
 
-            // 显示 loading 占位 (可选)
-            // this.view.showLoading(element);
+            // 文本有效性与过滤检查通过后，先创建"正在翻译"占位卡片
+            const card = this.view && typeof this.view.createTranslationCard === 'function'
+                ? this.view.createTranslationCard(element)
+                : null;
+
+            // 记录会话：epoch 变化或停止后回调不再写 DOM
+            const epoch = this.translationEpoch;
+            const signal = this.requestController ? this.requestController.signal : null;
+
+            // 仅 AI 且单 chunk 时启用流式填充
+            const serviceName = this.module.config.service || 'ai';
+            const maxChunkSize = this.module.config.maxChunkSize || 2000;
+            let canStream = serviceName === 'ai';
+            try {
+                if (canStream && this.module.service && typeof this.module.service.splitTextIntoChunks === 'function') {
+                    canStream = this.module.service.splitTextIntoChunks(fullText, maxChunkSize).length === 1;
+                } else if (canStream) {
+                    canStream = fullText.length <= maxChunkSize;
+                }
+            } catch (e) {
+                canStream = false;
+            }
+
+            // 流式回调（含跨 chunk 快照重置兜底）
+            let accumulated = '';
+            let lastSnapshot = '';
+            const onStream = canStream ? (chunk, fullContent) => {
+                if (epoch !== this.translationEpoch || !this.isObserving) return;
+                if (typeof fullContent !== 'string') return;
+                if (lastSnapshot && fullContent.length < lastSnapshot.length) {
+                    accumulated += lastSnapshot;
+                }
+                lastSnapshot = fullContent;
+                if (card) this.view.renderTranslationCardBody(card, accumulated + fullContent);
+            } : null;
 
             // 不等待翻译完成，直接返回，让 TranslationModule 的队列系统并发处理
-            this.module.translateText(fullText)
+            this.module.translateText(fullText, onStream, signal)
                 .then((translation) => {
+                    if (epoch !== this.translationEpoch || !this.isObserving) return;
                     console.log(`[PageManager] 翻译完成: 文本="${fullText.substring(0, 50)}..."`);
-                    if (translation && this.isObserving) {
+                    if (!translation) {
+                        if (card) this.view.setTranslationCardState(card, 'failed');
+                        return;
+                    }
+                    if (card) {
+                        this.view.finalizeTranslationCard(card, translation);
+                    } else {
                         const mode = this.module.config.translationMode || 'bilingual';
-                        if (mode === 'bilingual') {
-                            this.view.applyBilingualTranslation(element, translation);
-                        } else {
-                            // 替换模式比较复杂，需要替换 TextNode 内容，这里暂且只支持双语对照，
-                            // 或者简单的文本替换。为了稳健性，先只支持双语对照注入。
-                            // 如果需要替换模式，需实现 applyReplacementTranslation
-                             this.view.applyBilingualTranslation(element, translation);
-                        }
+                        this.view.applyBilingualTranslation(element, translation);
                     }
                 })
-                .catch((e) => {
-                    console.warn('[PageManager] Translation failed for element:', element, e);
+                .catch((error) => {
+                    if (epoch !== this.translationEpoch || !this.isObserving) return;
+                    console.warn('[PageManager] Translation failed for element:', element, error);
+                    const message = (error && error.message) || '';
+                    const isFatal = (error && error.code === 'AI_RUNTIME_NOT_LOADED')
+                        || /translation_not_configured|未配置翻译模型|请重新加载扩展/.test(message);
+                    if (isFatal) {
+                        this.fatalError = error;
+                        this.notifyFatal(error);
+                        if (card && this.view && typeof this.view.removeTranslationCard === 'function') {
+                            this.view.removeTranslationCard(card);
+                        }
+                        return;
+                    }
+                    if (card) this.view.setTranslationCardState(card, 'failed');
                 });
         }
 

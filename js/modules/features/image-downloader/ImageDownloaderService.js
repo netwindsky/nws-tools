@@ -1,6 +1,10 @@
 (function() {
     'use strict';
 
+    const translate = (key, placeholders, fallback) => {
+        return window.I18nService?.t(key, placeholders, fallback) || fallback;
+    };
+
     class ImageDownloaderService {
         constructor(options = {}) {
             this.getConfig = typeof options.getConfig === 'function' ? options.getConfig : () => ({});
@@ -14,7 +18,7 @@
             try {
                 const src = img.src || img.dataset.src;
                 if (!src) {
-                    throw new Error('图片源地址不存在');
+                    throw new Error(translate('download_src_missing', null, '图片源地址不存在'));
                 }
 
                 const filename = this.generateFilename(img, src);
@@ -30,13 +34,13 @@
                         this.emit('imageDownloaded', { img, src, filename, downloadId });
                         
                         if (this.notification) {
-                            this.notification.success(`图片下载开始: ${filename}`);
+                            this.notification.success(translate('download_download_started', [filename], `图片下载开始: ${filename}`));
                         }
                     } catch (downloadError) {
                         if (downloadError.message && downloadError.message.includes('Could not establish connection')) {
                             await this.fallbackDownload(src, filename);
                             if (this.notification) {
-                                this.notification.info(`已使用备用方式下载: ${filename}`);
+                                this.notification.info(translate('download_fallback_used', [filename], `已使用备用方式下载: ${filename}`));
                             }
                         } else {
                             throw downloadError;
@@ -48,7 +52,7 @@
 
             } catch (error) {
                 if (this.notification) {
-                    this.notification.error(`图片下载失败: ${error.message}`);
+                    this.notification.error(translate('download_failed', [error && error.message ? error.message : translate('common_unknown_error', null, '未知错误')], `图片下载失败: ${error && error.message ? error.message : '未知错误'}`));
                 }
                 
                 this.emit('downloadError', { img, error });
@@ -96,13 +100,13 @@
         async batchDownload(images = []) {
             if (!images.length) {
                 if (this.notification) {
-                    this.notification.warning('没有找到可下载的图片');
+                    this.notification.warning(translate('download_no_images', null, '没有找到可下载的图片'));
                 }
                 return;
             }
 
             if (this.notification) {
-                this.notification.info(`开始批量下载 ${images.length} 张图片`);
+                this.notification.info(translate('download_batch_started', [images.length], `开始批量下载 ${images.length} 张图片`));
             }
 
             let successCount = 0;
@@ -119,7 +123,7 @@
             }
 
             if (this.notification) {
-                this.notification.success(`批量下载完成: 成功 ${successCount} 张，失败 ${errorCount} 张`);
+                this.notification.success(translate('download_batch_done', [successCount, errorCount], `批量下载完成: 成功 ${successCount} 张，失败 ${errorCount} 张`));
             }
 
             this.emit('batchDownloadCompleted', { total: images.length, success: successCount, error: errorCount });

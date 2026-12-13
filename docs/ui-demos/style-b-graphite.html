@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>风格 B / 石墨琥珀 — 视觉方向演示</title>
+<style>
+  :root {
+    --bg: #0A0D12;
+    --surface: #12171F;
+    --surface-2: #1A222C;
+    --ink: #E8EDF3;
+    --muted: #8A97A6;
+    --line: #2A3442;
+    --accent: #FFB020;
+    --accent-soft: #2B2211;
+    --success: #6FE0A0;
+    --danger: #FF6E6E;
+    --sans: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    --mono: "Cascadia Code", Consolas, monospace;
+    --radius: 6px;
+    --lift: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body { background: var(--bg); }
+
+  body {
+    font-family: var(--sans);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 通用微标签 ---------- */
+  .micro {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  /* ---------- 画板 ---------- */
+  .board {
+    width: 1680px;
+    height: 900px;
+    padding: 48px;
+    background: var(--bg);
+    background-image: radial-gradient(rgba(232, 237, 243, 0.035) 1px, transparent 1px);
+    background-size: 24px 24px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ---------- 顶部标题区 ---------- */
+  .masthead {
+    height: 72px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    padding: 0 24px;
+    margin-bottom: 32px;
+  }
+
+  .masthead-left { display: flex; align-items: center; gap: 16px; }
+
+  .style-tag {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.16em;
+    color: var(--ink);
+  }
+  .style-tag .style-b {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .style-tag .style-name { color: var(--ink); }
+
+  .masthead-rule { width: 1px; height: 28px; background: var(--line); }
+
+  .concept {
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 420px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .masthead-right { display: flex; align-items: center; gap: 24px; }
+
+  .swatches { display: flex; gap: 8px; align-items: center; }
+  .swatch {
+    width: 22px; height: 22px;
+    border-radius: 4px;
+    border: 1px solid rgba(232, 237, 243, 0.14);
+    position: relative;
+  }
+
+  .swatch.accent { box-shadow: 0 0 0 1px rgba(255, 176, 32, 0.4); }
+
+  .hexline {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .type-note {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    border-left: 1px solid var(--line);
+    padding-left: 24px;
+  }
+  .type-note .mono-demo {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    text-transform: uppercase;
+  }
+  .type-note .sans-demo {
+    font-family: var(--sans);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* ---------- 设备帧区域 ---------- */
+  .frames {
+    flex: 1;
+    display: flex;
+    gap: 32px;
+    align-items: flex-start;
+  }
+
+  .frame { display: flex; flex-direction: column; gap: 10px; }
+
+  .frame-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 16px;
+  }
+  .frame-label .micro { color: var(--muted); }
+  .frame-label .dim {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .device {
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--lift);
+  }
+
+  .device-bar {
+    flex: none;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .device-bar .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--line);
+  }
+  .device-bar .dot.live { background: var(--accent); }
+  .device-bar .bar-name {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-left: 6px;
+  }
+
+  /* ---------- 共享控件 ---------- */
+  .btn {
+    font-family: var(--sans);
+    font-size: 12px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: default;
+    white-space: nowrap;
+  }
+  .btn svg { flex: none; }
+  .btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0A0D12;
+    font-weight: 600;
+  }
+  .btn.ghost { background: transparent; color: var(--muted); }
+  .btn.ghost:hover { color: var(--ink); }
+
+  .field {
+    height: 30px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 12px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  .field .value { color: var(--ink); }
+  .field .caret { color: var(--muted); }
+
+  .toggle {
+    width: 34px; height: 18px;
+    border-radius: 9px;
+    background: var(--line);
+    position: relative;
+    display: inline-block;
+    flex: none;
+  }
+  .toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--muted);
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle.on::after {
+    left: auto; right: 2px;
+    background: #0A0D12;
+  }
+
+  /* ---------- 弹窗 ---------- */
+  .popup { width: 360px; height: 470px; }
+
+  .popup-head {
+    flex: none;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .monogram {
+    width: 28px; height: 28px;
+    border-radius: var(--radius);
+    background: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .popup-title { font-size: 14px; font-weight: 600; }
+  .popup-page {
+    margin-left: auto;
+    font-size: 11px;
+    color: var(--muted);
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .popup-list { flex: 1; padding: 8px; display: flex; flex-direction: column; }
+
+  .tool-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 10px;
+    border-radius: var(--radius);
+  }
+  .tool-row + .tool-row { border-top: 1px solid var(--line); }
+
+  .tool-icon {
+    width: 24px; height: 24px;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+    border: 1px solid rgba(255, 176, 32, 0.28);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .tool-icon svg { stroke: var(--accent); }
+
+  .tool-text { flex: 1; min-width: 0; }
+  .tool-name { font-size: 13px; font-weight: 600; line-height: 1.3; }
+  .tool-desc {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.35;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tool-action {
+    height: 24px;
+    padding: 0 10px;
+    font-size: 11px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+  }
+  .tool-action.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0A0D12;
+    font-weight: 600;
+  }
+
+  .popup-foot {
+    flex: none;
+    height: 44px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 10px;
+  }
+  .popup-foot .foot-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    height: 30px;
+    padding: 0 8px;
+    border-radius: var(--radius);
+  }
+  .popup-foot .foot-link svg { stroke: var(--muted); }
+  .popup-foot .foot-spacer { flex: 1; }
+  .popup-foot .foot-meta { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- 侧边栏 ---------- */
+  .panel { width: 360px; height: 620px; }
+
+  .panel-head {
+    flex: none;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .panel-title { font-size: 14px; font-weight: 600; }
+  .chip {
+    margin-left: auto;
+    height: 22px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .chip .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--success); flex: none; }
+  .icon-btn {
+    width: 30px; height: 30px;
+    border-radius: var(--radius);
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .icon-btn svg { stroke: var(--muted); }
+
+  .status-row {
+    flex: none;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(111, 224, 160, 0.1);
+    border: 1px solid rgba(111, 224, 160, 0.35);
+    color: var(--success);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .status-row .spacer { flex: 1; }
+  .status-row .btn { height: 26px; font-size: 11px; padding: 0 10px; }
+
+  .summary { flex: 1; padding: 16px; overflow: hidden; }
+  .summary h1 {
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.4;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .summary h1::before {
+    content: "#";
+    font-family: var(--mono);
+    color: var(--accent);
+    margin-right: 8px;
+    font-weight: 400;
+  }
+  .summary h2 {
+    font-size: 13px;
+    font-weight: 600;
+    margin: 16px 0 8px;
+    color: var(--ink);
+  }
+  .summary h2::before {
+    content: "##";
+    font-family: var(--mono);
+    color: var(--muted);
+    margin-right: 8px;
+    font-weight: 400;
+    font-size: 11px;
+  }
+  .summary p { font-size: 12.5px; line-height: 1.65; color: var(--ink); }
+  .summary ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+  .summary li {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--ink);
+    padding-left: 16px;
+    position: relative;
+  }
+  .summary li::before {
+    content: "";
+    position: absolute;
+    left: 2px; top: 8px;
+    width: 5px; height: 5px;
+    background: var(--accent);
+    border-radius: 1px;
+  }
+  .summary li .kv { color: var(--muted); }
+
+  .panel-foot {
+    flex: none;
+    height: 52px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 10px;
+    background: var(--surface-2);
+  }
+  .panel-foot .done-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .panel-foot .done-note svg { stroke: var(--success); }
+  .panel-foot .spacer { flex: 1; }
+
+  /* ---------- 设置页 ---------- */
+  .settings { width: 800px; height: 620px; flex-direction: row; }
+
+  .settings-side {
+    flex: none;
+    width: 200px;
+    border-right: 1px solid var(--line);
+    background: var(--surface-2);
+    display: flex;
+    flex-direction: column;
+  }
+  .side-brand {
+    flex: none;
+    height: 30px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .side-brand .mark {
+    width: 16px; height: 16px;
+    border-radius: 3px;
+    background: var(--accent);
+    flex: none;
+  }
+  .side-brand .name { font-size: 12px; font-weight: 600; }
+
+  .side-groups { flex: 1; padding: 12px 10px; }
+  .side-group { margin-bottom: 18px; }
+  .side-group .micro { padding: 0 8px; margin-bottom: 6px; display: block; }
+  .side-item {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    border-radius: var(--radius);
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .side-item svg { stroke: var(--muted); flex: none; }
+  .side-item.active {
+    background: var(--accent-soft);
+    color: var(--ink);
+    border: 1px solid rgba(255, 176, 32, 0.3);
+  }
+  .side-item.active svg { stroke: var(--accent); }
+
+  .settings-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+  .settings-head {
+    flex: none;
+    padding: 18px 28px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-head h1 { font-size: 18px; font-weight: 700; }
+  .settings-head p { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .settings-body { flex: 1; padding: 8px 28px; overflow: hidden; }
+
+  .setting-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-label { width: 140px; flex: none; font-size: 13px; }
+  .setting-label .sub { display: block; font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-top: 2px; }
+  .setting-control { flex: 1; display: flex; align-items: center; gap: 10px; }
+
+  .stepper {
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    overflow: hidden;
+  }
+  .stepper button {
+    width: 28px; height: 28px;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 14px;
+    font-family: var(--sans);
+    cursor: default;
+  }
+  .stepper .num {
+    width: 32px;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink);
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    line-height: 28px;
+  }
+
+  .toggle-row { display: flex; align-items: center; gap: 8px; }
+  .toggle-hint { font-size: 11px; color: var(--muted); }
+
+  .settings-foot {
+    flex: none;
+    height: 64px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 28px;
+    gap: 12px;
+    background: var(--surface-2);
+  }
+  .settings-foot .foot-note { font-family: var(--mono); font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-right: auto; }
+</style>
+</head>
+<body>
+
+<div class="board">
+
+  <!-- 标题区 -->
+  <header class="masthead">
+    <div class="masthead-left">
+      <div class="style-tag">
+        <span class="style-b">STYLE B</span>
+        <span>/</span>
+        <span class="style-name">GRAPHITE AMBER</span>
+      </div>
+      <div class="masthead-rule"></div>
+      <div class="concept">石墨底色上的暖琥珀仪表：像暗房控制台一样克制、精密、可信</div>
+    </div>
+    <div class="masthead-right">
+      <div class="swatches">
+        <span class="swatch" style="background:#0A0D12"></span>
+        <span class="swatch" style="background:#12171F"></span>
+        <span class="swatch" style="background:#2A3442"></span>
+        <span class="swatch accent" style="background:#FFB020"></span>
+        <span class="swatch" style="background:#6FE0A0"></span>
+        <span class="hexline">#0A0D12 · #12171F · #2A3442 · #FFB020 · #6FE0A0</span>
+      </div>
+      <div class="type-note">
+        <span class="mono-demo">Cascadia Code / Consolas · 10px · 大写微标签</span>
+        <span class="sans-demo">Segoe UI / Microsoft YaHei · 正文与控件</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 设备帧 -->
+  <div class="frames">
+
+    <!-- 弹窗 360×470 -->
+    <section class="frame">
+      <div class="frame-label">
+        <span class="micro">弹窗 / Popup</span>
+        <span class="dim">360 × 470</span>
+      </div>
+      <div class="device popup">
+        <div class="popup-head">
+          <div class="monogram">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M3 3h10v10H3z" stroke="#0A0D12" stroke-width="1.6"/>
+              <path d="M8 3v10M3 8h10" stroke="#0A0D12" stroke-width="1.6"/>
+            </svg>
+          </div>
+          <span class="popup-title">NWS Tools</span>
+          <span class="popup-page">当前页面：示例文章</span>
+        </div>
+
+        <div class="popup-list">
+          <div class="tool-row">
+            <div class="tool-icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-width="1.3">
+                <rect x="1.5" y="2.5" width="11" height="9" rx="1.2"/>
+                <circle cx="5" cy="5.5" r="1.2"/>
+                <path d="M2.5 10l3-3 2.5 2.5 2-2 2.5 2.5"/>
+              </svg>
+            </div>
+            <div class="tool-text">
+              <div class="tool-name">批量下载图片</div>
+              <div class="tool-desc">提取当前页面的图片并选择下载</div>
+            </div>
+            <span class="tool-action primary">下载</span>
+          </div>
+
+          <div class="tool-row">
+            <div class="tool-icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-width="1.3">
+                <path d="M3.5 1.5v6.5l1.8-1.6 1.5 3.4 1.4-.6-1.5-3.3 2.3-.3z"/>
+                <path d="M9.5 9.5h3M11 8v3" stroke-width="1.1"/>
+              </svg>
+            </div>
+            <div class="tool-text">
+              <div class="tool-name">元素高亮</div>
+              <div class="tool-desc">悬停查看元素信息，右键复制选择器</div>
+            </div>
+            <span class="tool-action">开启</span>
+          </div>
+
+          <div class="tool-row">
+            <div class="tool-icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-width="1.3">
+                <path d="M2 3h6M5 1.5V3M3.5 3c.6 3 2.5 5.4 4.5 6.6"/>
+                <path d="M6.5 3C6 5.5 4 8 2 9.2" stroke-width="1.1"/>
+                <path d="M8.5 12.5l3-7 3 7M9.6 10.2h3.8" stroke-width="1.1"/>
+              </svg>
+            </div>
+            <div class="tool-text">
+              <div class="tool-name">网页翻译</div>
+              <div class="tool-desc">替换或对照翻译当前页面内容</div>
+            </div>
+            <span class="tool-action">翻译</span>
+          </div>
+
+          <div class="tool-row">
+            <div class="tool-icon">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-width="1.3">
+                <path d="M3 1.5h8v11H3z"/>
+                <path d="M5 4.5h4M5 7h4M5 9.5h2.5" stroke-width="1.1"/>
+              </svg>
+            </div>
+            <div class="tool-text">
+              <div class="tool-name">内容总结</div>
+              <div class="tool-desc">分析当前页面并生成要点总结</div>
+            </div>
+            <span class="tool-action primary">总结</span>
+          </div>
+        </div>
+
+        <div class="popup-foot">
+          <span class="foot-link">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+              <circle cx="7" cy="7" r="2.2"/>
+              <path d="M7 1.5v1.8M7 10.7v1.8M1.5 7h1.8M10.7 7h1.8M3.1 3.1l1.3 1.3M9.6 9.6l1.3 1.3M10.9 3.1L9.6 4.4M4.4 9.6l-1.3 1.3"/>
+            </svg>
+            设置
+          </span>
+          <span class="foot-link">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+              <rect x="1.5" y="2.5" width="11" height="9" rx="1"/>
+              <path d="M5.5 2.5v9" />
+            </svg>
+            控制面板
+          </span>
+          <span class="foot-spacer"></span>
+          <span class="foot-meta">v1.5</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 侧边栏 360×620 -->
+    <section class="frame">
+      <div class="frame-label">
+        <span class="micro">侧边栏 / Side panel</span>
+        <span class="dim">360 × 620</span>
+      </div>
+      <div class="device panel">
+        <div class="panel-head">
+          <div class="monogram">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <path d="M3 3h10v10H3z" stroke="#0A0D12" stroke-width="1.6"/>
+              <path d="M8 3v10M3 8h10" stroke="#0A0D12" stroke-width="1.6"/>
+            </svg>
+          </div>
+          <span class="panel-title">页面分析</span>
+          <span class="chip"><span class="dot"></span>示例文章 / example.com</span>
+          <span class="icon-btn">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+              <circle cx="7" cy="7" r="2.2"/>
+              <path d="M7 1.5v1.8M7 10.7v1.8M1.5 7h1.8M10.7 7h1.8M3.1 3.1l1.3 1.3M9.6 9.6l1.3 1.3M10.9 3.1L9.6 4.4M4.4 9.6l-1.3 1.3"/>
+            </svg>
+          </span>
+        </div>
+
+        <div class="status-row">
+          <span class="status-badge">
+            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#6FE0A0" stroke-width="1.5">
+              <path d="M1.5 5.2l2.3 2.3L8.5 2.8"/>
+            </svg>
+            已完成
+          </span>
+          <span class="spacer"></span>
+          <span class="btn ghost">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2">
+              <rect x="4" y="4" width="8.5" height="8.5" rx="1"/>
+              <path d="M10 4V2.5a1 1 0 0 0-1-1H2.5a1 1 0 0 0-1 1V9a1 1 0 0 0 1 1H4"/>
+            </svg>
+            复制
+          </span>
+          <span class="btn ghost">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.2">
+              <path d="M2 3.5h10M5.5 3.5V2h3v1.5M3.5 3.5l.7 8.5h5.6l.7-8.5"/>
+            </svg>
+            清空
+          </span>
+        </div>
+
+        <div class="summary">
+          <h1>浏览器工具设计摘要</h1>
+          <h2>核心摘要</h2>
+          <p>该页面是一篇关于前端工程实践的示例文章，主体约 2400 字，围绕组件化与性能优化展开，包含两处代码示例与一张架构示意图。</p>
+          <h2>关键要素</h2>
+          <ul>
+            <li><span class="kv">主题</span>　构建可维护的大型前端应用</li>
+            <li><span class="kv">要点</span>　组件边界划分、按需加载、缓存策略</li>
+            <li><span class="kv">结论</span>　以小步重构替代一次性重写</li>
+          </ul>
+        </div>
+
+        <div class="panel-foot">
+          <span class="done-note">
+            <svg width="12" height="12" viewBox="0 0 14 14" fill="none" stroke-width="1.4">
+              <circle cx="7" cy="7" r="5.5"/>
+              <path d="M4.5 7.2l1.8 1.8 3.2-3.6"/>
+            </svg>
+            摘要已完成
+          </span>
+          <span class="spacer"></span>
+          <span class="btn primary">重新总结</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 设置页 800×620 -->
+    <section class="frame">
+      <div class="frame-label">
+        <span class="micro">设置 / Settings</span>
+        <span class="dim">800 × 620</span>
+      </div>
+      <div class="device settings">
+        <aside class="settings-side">
+          <div class="side-brand">
+            <span class="mark"></span>
+            <span class="name">NWS Tools</span>
+          </div>
+          <div class="side-groups">
+            <div class="side-group">
+              <span class="micro">AI</span>
+              <div class="side-item">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+                  <rect x="2.5" y="2.5" width="9" height="9" rx="1.5"/>
+                  <path d="M5 6h4M5 8.5h2.5"/>
+                </svg>
+                AI 模型
+              </div>
+              <div class="side-item active">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+                  <path d="M2 3h6M5 1.5V3M3.5 3c.6 3 2.5 5.4 4.5 6.6"/>
+                  <path d="M8.5 12.5l3-7 3 7M9.6 10.2h3.8"/>
+                </svg>
+                翻译偏好
+              </div>
+            </div>
+            <div class="side-group">
+              <span class="micro">安全</span>
+              <div class="side-item">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+                  <path d="M7 1.5l4.5 1.8v3.4c0 2.8-1.9 4.9-4.5 5.8-2.6-.9-4.5-3-4.5-5.8V3.3z"/>
+                  <path d="M5 6.8l1.5 1.5L9.3 5.4"/>
+                </svg>
+                黑名单
+              </div>
+            </div>
+            <div class="side-group">
+              <span class="micro">更多</span>
+              <div class="side-item">
+                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke-width="1.2">
+                  <circle cx="7" cy="7" r="5.5"/>
+                  <path d="M7 6.2v3.6M7 4.2v.4"/>
+                </svg>
+                关于
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="settings-main">
+          <div class="settings-head">
+            <h1>翻译设置</h1>
+            <p>配置网页翻译的默认行为，改动后立即对当前页面生效</p>
+          </div>
+
+          <div class="settings-body">
+            <div class="setting-row">
+              <div class="setting-label">目标语言<span class="sub">Target</span></div>
+              <div class="setting-control">
+                <span class="field">
+                  <span class="value">简体中文</span>
+                  <span class="caret">▾</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">翻译引擎<span class="sub">Engine</span></div>
+              <div class="setting-control">
+                <span class="field">
+                  <span class="value">AI 智能翻译</span>
+                  <span class="caret">▾</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">翻译模式<span class="sub">Mode</span></div>
+              <div class="setting-control">
+                <span class="field">
+                  <span class="value">对照模式</span>
+                  <span class="caret">▾</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">并发翻译数量<span class="sub">Concurrency</span></div>
+              <div class="setting-control">
+                <span class="stepper">
+                  <button aria-label="减少">−</button>
+                  <span class="num">2</span>
+                  <button aria-label="增加">＋</button>
+                </span>
+                <span class="toggle-hint">同时处理的页面块数量</span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">划词翻译<span class="sub">Selection</span></div>
+              <div class="setting-control">
+                <span class="toggle-row">
+                  <span class="toggle on"></span>
+                  <span class="toggle-hint">选中文字后显示翻译按钮</span>
+                </span>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <div class="setting-label">视口自动翻译<span class="sub">Viewport</span></div>
+              <div class="setting-control">
+                <span class="toggle-row">
+                  <span class="toggle on"></span>
+                  <span class="toggle-hint">正文进入视口时自动翻译</span>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-foot">
+            <span class="foot-note">最近保存：本地存储</span>
+            <span class="btn ghost">取消</span>
+            <span class="btn primary">保存更改</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+</body>
+</html>

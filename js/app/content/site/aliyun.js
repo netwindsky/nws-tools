@@ -16,7 +16,7 @@ const startAliyun = () => {
 
     let downloadbtn = document.createElement("div");
     downloadbtn.className = "nws-site-download-button nws-aliyun-download-container";
-    downloadbtn.innerHTML = "<button>下载json</button>";
+    downloadbtn.innerHTML = `<button>${window.I18nService?.t('site_download_json', null, '下载 JSON') || '下载 JSON'}</button>`;
     downloadbtn.onclick = function () {
         let model = $("div.content--rYWre76t");
         let child = model.children();

@@ -12,6 +12,10 @@
     "contextMenus",
     "sidePanel"
   ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "web_accessible_resources": [{
     "resources": [
       "libs/jszip.min.js",
@@ -46,20 +50,22 @@
         "js/utils/dom-helper.js",
         "js/utils/error-handler.js",
         "js/modules-loader.js",
+        "js/i18n/catalog.js",
         "js/services/i18n/I18nService.js",
         "js/utils/ConfigManager.js",
+        "js/utils/ai-config.js",
         "js/utils/StyleManager.js",
         "js/modules/core/ModuleBase.js",
         "js/modules/core/ModuleManager.js",
         "js/services/chrome/ChromeSettingsModule.js",
         "js/modules/ui/NotificationModule.js",
-        "js/modules/ui/SidebarModule.js",
-        "js/modules/ui/SidebarView.js",
         "js/modules/features/translation/TranslationService.js",
         "js/modules/features/translation/TranslationView.js",
         "js/modules/features/translation/TranslationUtils.js",
         "js/modules/features/translation/SelectionManager.js",
         "js/modules/features/translation/PageManager.js",
+        "js/modules/features/translation/ParagraphView.js",
+        "js/modules/features/translation/ParagraphManager.js",
         "js/modules/features/translation/TranslationModule.js",
         "js/modules/features/summary/SummaryService.js",
         "js/modules/features/summary/SummaryView.js",
@@ -71,13 +77,17 @@
         "js/modules/features/element-highlighter/ElementHighlighterView.js",
         "js/modules/features/element-highlighter/ElementHighlighterModule.js",
         "js/main.js",
+        "js/app/content/source-picker.js",
         "js/app/content/toolsbar/toolsbar.js"
       ],
       "css": [
+        "css/tokens.css",
+        "css/ui.css",
         "css/modern-control-panel.css",
         "css/enhanced-toolpanel.css",
         "css/content-scripts.css",
         "css/element-highlighter.css",
+        "css/source-picker.css",
         "css/image-downloader.css"
       ],
       "run_at": "document_end"
@@ -86,6 +96,8 @@
       "matches": ["*://civitai.com/*"],
       "js": [
         "js/utils/dom-helper.js",
+        "js/i18n/catalog.js",
+        "js/services/i18n/I18nService.js",
         "js/utils/ConfigManager.js",
         "js/modules-loader.js",
         "js/modules/core/ModuleBase.js",
@@ -95,6 +107,8 @@
         "js/app/content/site/civitai.js"
       ],
       "css": [
+        "css/tokens.css",
+        "css/ui.css",
         "css/content-scripts.css",
         "css/modern-control-panel.css"
       ],
@@ -104,6 +118,8 @@
       "matches": ["*://*.aliyun.com/*"],
       "js": [
         "js/utils/dom-helper.js",
+        "js/i18n/catalog.js",
+        "js/services/i18n/I18nService.js",
         "js/utils/ConfigManager.js",
         "js/modules-loader.js",
         "js/modules/core/ModuleBase.js",
@@ -113,6 +129,8 @@
         "js/app/content/site/aliyun.js"
       ],
       "css": [
+        "css/tokens.css",
+        "css/ui.css",
         "css/content-scripts.css",
         "css/modern-control-panel.css"
       ],

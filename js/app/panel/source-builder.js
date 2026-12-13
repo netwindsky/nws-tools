@@ -1,0 +1,2905 @@
+/**
+ * js/app/panel/source-builder.js — 侧边栏「添加源」视图
+ *
+ * 打开即绑定浏览器当前标签页，全部数据来自真实页面：
+ *   侧边栏 → content：chrome.tabs.sendMessage(tabId, { type:'nwsSourcePicker', command:... })
+ *     analyze  → { ok, page, candidates, tags, suggestions }
+ *     start    → { ok }（用户在页面上点选，结果经 runtime 消息回来）
+ *     stop     → { ok }
+ *     preview  → { ok, count, records }
+ *     getPage  → { ok, url }
+ *   content → 侧边栏（点选完成）：chrome.runtime.sendMessage({
+ *       type:'nwsSourcePickResult', mode, fieldKey, payload, pageUrl })
+ *
+ * 导入：chrome.runtime.sendMessage({ action:'hermesImportSource', payload:{ source, recipe } })
+ *   → background 真实 POST {baseUrl}/api/sources/import（source-import-api §3）。
+ * 无 mock 数据；任何拿不到的信息都显示空态/错误。
+ *
+ * IIFE，无 ES module，不新增 window 全局；由 control-panel.html 在 control-panel.js 之前加载。
+ */
+(function () {
+    'use strict';
+
+    // ===== 常量 =====
+    // 预注册触发器全表（crawl-config-reference §5）；未知名称服务端静默回落 every_hour，故仅限注册名。
+    const TRIGGERS = [
+        { value: '', label: '不选择（一次性立即执行，不填 trigger）' },
+        { value: 'every_5_seconds', label: '每 5 秒' },
+        { value: 'every_30_seconds', label: '每 30 秒' },
+        { value: 'every_45_seconds', label: '每 45 秒' },
+        { value: 'every_1_minute', label: '每 1 分钟' },
+        { value: 'every_5_minutes', label: '每 5 分钟' },
+        { value: 'every_10_minutes', label: '每 10 分钟' },
+        { value: 'every_15_minutes', label: '每 15 分钟' },
+        { value: 'every_30_minutes', label: '每 30 分钟' },
+        { value: 'every_45_minutes', label: '每 45 分钟' },
+        { value: 'every_hour', label: '每小时' },
+        { value: 'every_2_hours', label: '每 2 小时' },
+        { value: 'every_4_hours', label: '每 4 小时' },
+        { value: 'every_6_hours', label: '每 6 小时' },
+        { value: 'every_8_hours', label: '每 8 小时' },
+        { value: 'every_12_hours', label: '每 12 小时' },
+        { value: 'every_day_8', label: '每天 08:00' },
+        { value: 'every_day_12', label: '每天 12:00' },
+        { value: 'every_day_16', label: '每天 16:00' },
+        { value: 'every_day_20', label: '每天 20:00' },
+        { value: 'every_week_monday', label: '每周一 00:00' },
+        { value: 'every_week_wednesday', label: '每周三 00:00' },
+        { value: 'every_week_friday', label: '每周五 00:00' },
+        { value: 'every_week_sunday', label: '每周日 00:00' },
+        { value: 'every_month_first_day', label: '每月 1 日 00:00' },
+        { value: 'every_month_15th_day', label: '每月 15 日 00:00' },
+        { value: 'every_month_last_day', label: '每月最后一天 00:00' },
+    ];
+
+    // 常用过滤节点开关（进入 template.filters，抽取前 decompose）
+    const COMMON_FILTERS = [
+        { key: 'script', css: 'script' },
+        { key: 'style', css: 'style' },
+        { key: 'nav', css: 'nav' },
+        { key: 'header', css: 'header' },
+        { key: 'footer', css: 'footer' },
+        { key: 'aside', css: 'aside' },
+        { key: 'ad', css: '.ad' },
+        { key: 'ads', css: '.ads' },
+        { key: 'comment', css: '.comment' },
+        { key: 'share', css: '.share' },
+        { key: 'related', css: '.related' },
+        { key: 'pagination', css: '.pagination' },
+    ];
+
+    const JSON_TOKENS = ['@text', '@html', '@href', '@datetime', '@x'];
+
+    const DEFAULT_BASE_URL = 'http://127.0.0.1:9001';
+
+    // ===== 状态 =====
+    const state = {
+        tab: null,               // 当前活动标签页（页面卡数据源）
+        page: null,              // content analyze 返回的 page（url 兜底来源）
+        restricted: false,       // 受限页：不发消息，显示空态
+        analyze: null,           // 最近一次 analyze 结果 { page, candidates, tags, suggestions }
+        itemSelector: '',
+        fields: [],              // [{ name, selector, token }]
+        linkRules: [],           // [{ id, selector, method, filters[], childFields:[{name,selector,token,sample}], sampleHref }]
+        activeLinkIndex: -1,     // 当前激活的链接规则（子页字段点选写回该规则；UI 高亮）
+        linkSeq: 0,              // 链接规则自增 id
+        filters: { custom: [], pick: [] },  // 自定义 CSS + 页面点选移除节点（进 template.filters）
+        commonFilters: {},       // key -> bool
+        tagFilters: [],          // [{ text, mode: 'include'|'exclude'|'ignore' }] 页面标签 chips
+        tagField: null,          // tags 字段映射（映射标签元素）
+        localTags: [],           // 本地标签（接口未定义，仅本地）
+        pending: null,           // { kind, fieldKey } 等待点选结果
+        // ===== 源页锁定（子页模式核心）=====
+        sourceLocked: false,     // 已确认列表（候选「使用此列表」/页面点选/手动 itemSelector）后锁定源页
+        sourceTabId: null,       // 锁定时的标签页 id
+        sourceUrl: '',           // 锁定时的源页 URL（entry_url 兜底；子页不覆盖）
+        sourcePage: null,        // { title, url, path, host } 源页信息（源卡持久显示）
+        childMode: false,        // active tab 是子页（childTabId）时只更新子页卡，不 analyze/不渲染候选/不跑列表 preview
+        childUrl: '',            // 子页 URL（link rule/子页字段样例用）
+        pageSwitch: null,        // { tabId, url, title } 页面切换提示（非源非子页时显示）
+        listSelector: '',        // 列表容器选择器（点选/候选带出，仅记录）
+        preview: { count: 0, records: [], error: '' },
+        // ===== 子页预览（第 5 组真实预览的子页部分；testCrawl 前 3 条）=====
+        detailPreview: { records: [], error: '', loading: false },
+        detailPreviewSeq: 0,
+        listTabId: null,
+        childTabId: null,
+        lastPayloadJson: '',
+        lastResult: null,
+        rpOpen: true,            // 「规则与请求预览」区块折叠状态（默认展开）
+        previewFilters: [],      // 最近一次 preview 响应的 filters:[{selector,matched,records}]（picker 未返回时为空）
+    };
+
+    let els = {};
+    let debounceTimers = {};
+
+    // ===== 工具 =====
+    const $ = (id) => document.getElementById(id);
+
+    function esc(text) {
+        const div = document.createElement('div');
+        div.textContent = String(text == null ? '' : text);
+        return div.innerHTML;
+    }
+
+    function showToast(message, variant) {
+        const stack = document.querySelector('.nws-toast-stack');
+        if (!stack) return;
+        const toast = document.createElement('div');
+        toast.className = 'nws-toast' + (variant ? ' nws-toast-' + variant : ' nws-toast-warn');
+        toast.setAttribute('role', 'status');
+        toast.textContent = message;
+        stack.appendChild(toast);
+        setTimeout(() => toast.remove(), 3200);
+    }
+
+    // 复制文本到剪贴板（navigator.clipboard 为主，非安全上下文回退 execCommand；成功/失败统一提示）
+    function copyText(text) {
+        const done = () => showToast('已复制请求 JSON。', 'ok');
+        const fail = () => showToast('复制失败。', 'danger');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(done, fail);
+            return;
+        }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand('copy');
+            ta.remove();
+            ok ? done() : fail();
+        } catch (error) {
+            fail();
+        }
+    }
+
+    function debounce(key, fn, ms) {
+        clearTimeout(debounceTimers[key]);
+        debounceTimers[key] = setTimeout(fn, ms == null ? 300 : ms);
+    }
+
+    // ===== 标签页绑定 =====
+    function queryActiveTab() {
+        return new Promise((resolve) => {
+            chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                resolve(tabs && tabs[0] ? tabs[0] : null);
+            });
+        });
+    }
+
+    function isRestricted(url) {
+        // 空 URL 不算受限：侧边栏上下文（无 tabs/activeTab 权限时）tabs.query 可能不返回 url，
+        // 此时应继续 analyze 由 content script 回报真实页面信息，而不是显示受限文案。
+        if (!url) return false;
+        if (/^(chrome|chrome-extension|edge|about|moz|chrome-search|devtools|view-source|file):/i.test(url)) return true;
+        if (/^https?:\/\/(chrome\.google\.com\/webstore|chromewebstore\.google\.com)/i.test(url)) return true;
+        if (/\.pdf(\?.*)?$/i.test(url)) return true;
+        return false;
+    }
+
+    function pageUrl() {
+        if (state.tab && state.tab.url) return state.tab.url;
+        if (state.page && state.page.url) return state.page.url;
+        return '';
+    }
+
+    // ===== 源页锁定与子页识别 =====
+    // 规范化 URL：去 hash、去尾斜杠（比较用；显示保留原样）
+    function normUrl(url) {
+        return String(url || '').split('#')[0].replace(/\/+$/, '');
+    }
+
+    // 判断 url 是否命中已知子页：某规则 sampleHref，或源页试抽记录中的 link（忽略 hash/trailing slash）
+    function isKnownChildUrl(url) {
+        return findRuleIndexByUrl(url) >= 0 ||
+            (() => {
+                const n = normUrl(url);
+                if (!n) return false;
+                const records = state.preview && state.preview.records;
+                return Array.isArray(records) && records.some((r) =>
+                    r && typeof r === 'object' && r.link && normUrl(String(r.link)) === n);
+            })();
+    }
+
+    // 按 sampleHref 找链接规则下标（忽略 hash/trailing slash），未命中返回 -1
+    function findRuleIndexByUrl(url) {
+        const n = normUrl(url);
+        if (!n) return -1;
+        return state.linkRules.findIndex((rule) => rule.sampleHref && normUrl(rule.sampleHref) === n);
+    }
+
+    // 新建一条链接规则（selector 默认取源 link 字段/候选 fields.link，可空）
+    function makeLinkRule(selector, sampleHref) {
+        state.linkSeq += 1;
+        return {
+            id: 'lr' + state.linkSeq,
+            selector: selector || '',
+            method: 'requests',
+            filters: [],
+            childFields: [],
+            sampleHref: sampleHref || '',
+        };
+    }
+
+    // 有效规则：selector 非空才进 payload/校验
+    function validLinkRules() {
+        return state.linkRules.filter((rule) => rule && rule.selector && rule.selector.trim());
+    }
+
+    // active 下标合法性收敛（删规则/清空后调用）
+    function clampActiveLinkIndex() {
+        if (!state.linkRules.length) state.activeLinkIndex = -1;
+        else if (state.activeLinkIndex < 0 || state.activeLinkIndex >= state.linkRules.length) {
+            state.activeLinkIndex = 0;
+        }
+        return state.activeLinkIndex;
+    }
+
+    // 源页锁定：记录当前页为源（候选「使用此列表」/页面点选列表/手动确认 itemSelector 后调用）
+    function lockSourcePage() {
+        const url = pageUrl();
+        if (!url) return;
+        state.sourceLocked = true;
+        state.sourceTabId = state.tab ? state.tab.id : null;
+        state.sourceUrl = url;
+        state.sourcePage = {
+            title: (state.tab && state.tab.title) || (state.page && state.page.title) || '',
+            url: url,
+            path: parseUrlPath(url).path,
+            host: parseUrlPath(url).host,
+        };
+        // 锁定即刷新页面卡（状态行「源页已锁定」）
+        renderPageCard();
+    }
+
+    function parseUrlPath(url) {
+        const out = { path: '', host: '' };
+        try {
+            const u = new URL(url);
+            out.host = u.hostname;
+            out.path = u.pathname + u.search;
+        } catch (error) { /* 保留空串 */ }
+        return out;
+    }
+
+    // 进入子页模式：不 analyze、不渲染候选/标签、不跑列表 preview。
+    // active 规则解析：
+    //   子页 URL 命中某规则 sampleHref → active=该规则；
+    //   无任何规则 → 自动创建一条（selector 取源 link 字段/候选 fields.link，sampleHref=子页 URL），active=0；
+    //   有规则但 URL 都不匹配 → active 保持 0/当前，不新增；用户可切换 active 或打开其他规则样例。
+    function enterChildMode(tab, url) {
+        state.childMode = true;
+        state.childTabId = tab ? tab.id : null;
+        state.childUrl = url || '';
+        state.pageSwitch = null;
+        renderChildBanner();
+        renderPageSwitchBanner();
+        renderPageCard();
+
+        const matchedIdx = findRuleIndexByUrl(state.childUrl);
+        if (matchedIdx >= 0) {
+            state.activeLinkIndex = matchedIdx;
+        } else if (!state.linkRules.length) {
+            const linkField = state.fields.find((f) => f.name === 'link');
+            const candFields = state.analyze && state.analyze.candidates && state.analyze.candidates[0] && state.analyze.candidates[0].fields;
+            const selector = (linkField && linkField.selector) || (candFields && candFields.link) || '';
+            state.linkRules.push(makeLinkRule(selector, state.childUrl));
+            state.activeLinkIndex = 0;
+            if (!selector) showToast('未找到链接选择器，请返回列表页选择链接。', 'warn');
+        } else {
+            clampActiveLinkIndex();
+        }
+        // 统一重渲染规则卡：更新 active 高亮与「当前子页」徽标（导航竞态下也会多次进入，幂等）
+        renderLinks();
+        scheduleRequestPreview();
+        // 列表 preview 暂停：主动显示提示（不依赖遗留的 preview 调度）
+        renderChildPreviewNotice();
+    }
+
+    // 返回列表页：先激活源 tab；URL 不符时 goBack 优先、失败再 update 回 sourceUrl。
+    // 无 "tabs" 权限时 tabs.get 不返回 url，必须用 content script getPage 获取真实 URL。
+    function backToListPage() {
+        const tabId = state.sourceTabId != null ? state.sourceTabId : state.listTabId;
+        if (typeof tabId !== 'number') {
+            exitChildMode();
+            return;
+        }
+        chrome.tabs.update(tabId, { active: true }, () => {
+            if (chrome.runtime.lastError) {
+                exitChildMode();
+                return;
+            }
+            let decided = false;
+            const goBackOrReload = () => {
+                if (decided) return;
+                decided = true;
+                chrome.tabs.goBack(tabId, () => {
+                    if (chrome.runtime.lastError) {
+                        chrome.tabs.update(tabId, { url: state.sourceUrl }, () => exitChildMode());
+                        return;
+                    }
+                    exitChildMode();
+                });
+            };
+            try {
+                chrome.tabs.sendMessage(tabId, { type: 'nwsSourcePicker', command: 'getPage' }, (resp) => {
+                    if (chrome.runtime.lastError) {
+                        // content script 不可用：无法判断 URL，优先 goBack（历史在源页时为 no-op）
+                        goBackOrReload();
+                        return;
+                    }
+                    const u = resp && resp.ok && resp.page && resp.page.url;
+                    if (u && state.sourceUrl && normUrl(u) === normUrl(state.sourceUrl)) {
+                        decided = true;
+                        exitChildMode();
+                        return;
+                    }
+                    goBackOrReload();
+                });
+            } catch (error) {
+                goBackOrReload();
+            }
+        });
+    }
+
+    // 页面切换提示：非源非子页 → 显示提示（作为子页配置/返回列表页/重新绑定为新源页）
+    function showPageSwitch(tab, url) {
+        state.childMode = false;
+        state.childTabId = null;
+        state.childUrl = '';
+        state.pageSwitch = {
+            tabId: tab ? tab.id : null,
+            url: url || '',
+            title: (tab && tab.title) || (state.page && state.page.title) || '',
+        };
+        renderChildBanner();
+        renderPageSwitchBanner();
+    }
+
+    // 重新绑定为新源页：清空源相关状态，用当前页重新 analyze（显式破坏性操作，需确认）
+    async function rebindAsNewSource(tab) {
+        const ok = window.confirm
+            ? window.confirm('重新绑定会清空当前列表/字段/过滤/链接配置，以当前页面为新源页。确定继续？')
+            : true;
+        if (!ok) return;
+        state.sourceLocked = false;
+        state.sourceTabId = null;
+        state.sourceUrl = '';
+        state.sourcePage = null;
+        state.itemSelector = '';
+        state.fields = [];
+        state.filters = { custom: [], pick: [] };
+        state.linkRules = [];
+        state.activeLinkIndex = -1;
+        state.preview = { count: 0, records: [], error: '' };
+        state.previewFilters = [];
+        state.childMode = false;
+        state.childTabId = null;
+        state.childUrl = '';
+        state.pageSwitch = null;
+        state.tab = tab || state.tab;
+        els.itemSelector.value = '';
+        // name/entry 预填当前页（源表单清空是显式操作）
+        delete els.name.dataset.touched;
+        els.name.value = '';
+        const currentUrl = (state.tab && state.tab.url) || (state.page && state.page.url) || '';
+        els.entryUrl.value = currentUrl.slice(0, 768);
+        renderFields();
+        renderLinks();
+        renderPreview();
+        renderChildBanner();
+        renderPageSwitchBanner();
+        const childCard = $('sbChildCard');
+        if (childCard) childCard.hidden = true;
+        els.btnAnalyze.hidden = false;
+        await analyze(true);
+        renderPageCard();
+    }
+
+    // 页面卡渲染：源模式显示当前页；子页模式显示「源列表页 + 当前子页」两卡
+    function renderPageCard() {
+        // 子页模式：由 renderChildPageCard 负责双卡渲染
+        if (state.childMode) {
+            renderChildPageCard();
+            return;
+        }
+        const tab = state.tab || {};
+        const page = state.page || {};
+        const url = pageUrl();
+        // 源已锁定但当前不是源页（pageSwitch 提示中）：源卡显示源页信息
+        if (state.sourceLocked && state.sourcePage) {
+            els.pageCardStatus.textContent = state.pageSwitch ? '页面切换（源已锁定）' : '源页已锁定';
+            els.pageCardStatus.dataset.state = 'ok';
+            els.btnAnalyze.hidden = !!state.pageSwitch;
+            renderSourcePageCard();
+            return;
+        }
+        if (state.restricted || !url) {
+            els.pageCard.hidden = false;
+            els.pageCardBody.hidden = true;
+            els.pageCardEmpty.hidden = false;
+            els.pageCardEmpty.textContent = state.restricted
+                ? '当前页是浏览器内部页面 / 扩展页 / PDF / 应用商店，无法绑定。请切换到普通网页。'
+                : '尚未获取到当前页面信息。点击「重新读取」重试。';
+            els.pageCardStatus.textContent = '未连接';
+            els.pageCardStatus.dataset.state = 'warn';
+            return;
+        }
+        els.pageCardEmpty.hidden = true;
+        els.pageCardBody.hidden = false;
+        els.pageCardStatus.textContent = '已连接当前页';
+        els.pageCardStatus.dataset.state = 'ok';
+        els.btnAnalyze.hidden = false;
+        renderCurrentPageCard(tab, page, url);
+        // 名称按页面标题预填（仅首次，避免覆盖用户输入）
+        const title = ((tab && tab.title) || (page && page.title) || '').trim();
+        if (title && !els.name.value.trim() && !els.name.dataset.touched) {
+            els.name.value = title.slice(0, 128);
+        }
+        // entry_url 预填当前页 URL（仅首次；子页模式下不覆盖列表的 entry_url）
+        if (!els.entryUrl.value.trim() && !state.childMode) {
+            els.entryUrl.value = url.slice(0, 768);
+        }
+    }
+
+    // 未锁定时的「当前页」卡（原有单卡渲染，DOM 与 HTML 结构一致）
+    function renderCurrentPageCard(tab, page, url) {
+        const title = (tab.title || page.title || '').trim();
+        const favicon = tab.favIconUrl || page.favicon || '';
+        els.pageFavicon.src = favicon || '';
+        els.pageFavicon.hidden = !favicon;
+        els.pageTitle.textContent = title || url;
+        els.pageUrl.textContent = url;
+        const parsed = parseUrlPath(url);
+        els.pagePath.textContent = parsed.path || '—';
+        els.pageHost.textContent = parsed.host || '—';
+    }
+
+    // 源锁定后的源页卡：持久显示源 title/url/path（不随子页变化）
+    function renderSourcePageCard() {
+        const src = state.sourcePage || {};
+        els.pageCardEmpty.hidden = true;
+        els.pageCardBody.hidden = false;
+        els.pageFavicon.src = '';
+        els.pageFavicon.hidden = true;
+        els.pageTitle.textContent = src.title || src.url || '';
+        els.pageUrl.textContent = src.url || '';
+        els.pagePath.textContent = src.path || '—';
+        els.pageHost.textContent = src.host || '—';
+    }
+
+    // ===== 子页模式 UI：源列表页 + 当前子页双卡 =====
+    // 复用静态 DOM（cacheElements 缓存的 els.* 始终有效）：
+    //   源卡 = 现有 pageCard 结构（显示 sourcePage）；子页卡 = 新增 #sbChildCard 节点。
+    // childMode 结束时恢复源卡文案并隐藏子页卡。
+    function renderChildPageCard() {
+        els.pageCard.hidden = false;
+        els.pageCardEmpty.hidden = true;
+        els.pageCardBody.hidden = false;
+        els.btnAnalyze.hidden = true;
+
+        const childTitle = (state.tab && state.tab.title) || '';
+        const childUrl = (state.tab && state.tab.url) || state.childUrl || '';
+
+        // 源卡：显示源页信息（持久，不随子页变化）
+        els.pageCardStatus.textContent = '源页已锁定';
+        els.pageCardStatus.dataset.state = 'ok';
+        renderSourcePageCard();
+
+        // 子页卡：静态声明于 HTML（#sbChildCard），缺失时懒创建；之后只更新内容
+        let childCard = $('sbChildCard');
+        if (!childCard) {
+            childCard = document.createElement('section');
+            childCard.id = 'sbChildCard';
+            childCard.className = 'nws-sb-pagecard nws-sb-pagecard-child';
+            childCard.setAttribute('aria-label', '当前子页');
+            childCard.innerHTML =
+                '<div class="nws-sb-pagecard-head">' +
+                    '<span class="nws-sb-pagecard-status" data-state="ok">子页</span>' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="sbback">返回列表页</button>' +
+                '</div>' +
+                '<div class="nws-sb-pagecard-body">' +
+                    '<div class="nws-sb-pagecard-title">' +
+                        '<span class="nws-sb-pagecard-name" data-role="sbchildtitle"></span>' +
+                    '</div>' +
+                    '<p class="nws-sb-pagecard-url" data-role="sbchildurl"></p>' +
+                '</div>';
+            els.pageCard.parentNode.insertBefore(childCard, els.pageCard.nextSibling);
+        }
+        // 按钮事件绑定一次（静态卡或懒创建卡）
+        const backBtn = childCard.querySelector('[data-role="sbback"]');
+        if (backBtn && !backBtn.dataset.bound) {
+            backBtn.dataset.bound = '1';
+            backBtn.addEventListener('click', backToListPage);
+        }
+        childCard.hidden = false;
+        childCard.querySelector('[data-role="sbchildtitle"]').textContent = childTitle || childUrl;
+        childCard.querySelector('[data-role="sbchildurl"]').textContent = childUrl;
+    }
+
+    // 退出子页模式：恢复页面卡静态结构（文案由 renderPageCard 重填），隐藏子页卡
+    function exitChildMode() {
+        state.childMode = false;
+        state.childTabId = null;
+        state.childUrl = '';
+        const childCard = $('sbChildCard');
+        if (childCard) childCard.hidden = true;
+        els.btnAnalyze.hidden = false;
+        els.pageCardStatus.textContent = '已连接当前页';
+        els.pageCardStatus.dataset.state = 'ok';
+        renderChildBanner();
+        renderPageSwitchBanner();
+        renderPageCard();
+        renderLinks();
+        schedulePreview();
+    }
+
+    // 子页模式「重新读取」：只刷新当前子页卡/URL，不覆盖源
+    async function refreshChildCard() {
+        if (!state.childTabId) { bindCurrentTab({ force: true }); return; }
+        const res = await sendToContent({ command: 'getPage' }, state.childTabId);
+        if (res && res.ok && res.page) {
+            state.childUrl = res.page.url || state.childUrl;
+            if (state.tab && state.tab.id === state.childTabId) {
+                state.page = res.page;
+            }
+        }
+        const tab = await queryActiveTab();
+        if (tab && state.childTabId && tab.id === state.childTabId) {
+            state.tab = tab;
+            if (!tab.url && res && res.ok && res.page) state.tab.url = res.page.url;
+            state.childMode = true;
+        }
+        renderChildPageCard();
+        scheduleRequestPreview();
+    }
+
+    // 子页模式 banner：配置提示（列表规则保持不变）
+    function renderChildBanner() {
+        let banner = $('sbChildBanner');
+        if (!banner) {
+            banner = document.createElement('p');
+            banner.id = 'sbChildBanner';
+            banner.className = 'nws-sb-childbanner';
+            banner.hidden = true;
+            banner.setAttribute('role', 'status');
+            els.pageCard.parentNode.insertBefore(banner, els.pageCard);
+        }
+        if (state.childMode) {
+            const srcTitle = (state.sourcePage && state.sourcePage.title) || '列表';
+            const childTitle = (state.tab && state.tab.title) || state.childUrl || '';
+            banner.textContent = '已进入子页模式：' + childTitle + ' — 正在为列表「' + srcTitle +
+                '」配置子页字段；列表规则保持不变。';
+            banner.hidden = false;
+        } else {
+            banner.textContent = '';
+            banner.hidden = true;
+        }
+    }
+
+    // 页面切换提示 banner：作为子页配置 / 返回列表页 / 重新绑定为新源页
+    function renderPageSwitchBanner() {
+        let banner = $('sbPageSwitchBanner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'sbPageSwitchBanner';
+            banner.className = 'nws-sb-pageswitch';
+            banner.hidden = true;
+            els.pageCard.parentNode.insertBefore(banner, els.pageCard);
+        }
+        const sw = state.pageSwitch;
+        if (!sw) {
+            banner.hidden = true;
+            banner.innerHTML = '';
+            return;
+        }
+        banner.hidden = false;
+        banner.innerHTML =
+            '<p class="nws-sb-pageswitch-text">检测到页面切换：' + esc(sw.title || sw.url || '') +
+                (sw.title && sw.url ? ' / ' + esc(sw.url) : '') + '</p>' +
+            '<div class="nws-sb-pageswitch-actions">' +
+                '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="sbassub">作为子页配置</button>' +
+                '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="sbsourcelist">返回列表页</button>' +
+                '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm nws-sb-pageswitch-danger" data-role="sbbindnew">重新绑定为新源页</button>' +
+            '</div>';
+        // innerHTML 每次重建节点，事件用 data-role 委托到容器（bindEvents 中一次性绑定）
+    }
+
+    async function bindCurrentTab(opts) {
+        const tab = await queryActiveTab();
+        if (!tab) {
+            state.tab = null;
+            state.restricted = false;
+            renderPageCard();
+            setAnalyzeEmpty('无法获取当前标签页。');
+            return;
+        }
+        state.tab = tab;
+
+        // 源未锁定：正常流程，分析当前页
+        if (!state.sourceLocked) {
+            if (isRestricted(tab.url)) {
+                state.restricted = true;
+                state.page = null;
+                state.analyze = null;
+                renderPageCard();
+                setAnalyzeEmpty('受限页面，无法分析。');
+                return;
+            }
+            state.restricted = false;
+            renderPageCard();
+            await analyze(true);
+            return;
+        }
+
+        // ===== 源已锁定：handlePageForSource，绝不用子页 DOM 覆盖源状态 =====
+        const url = tab.url || '';
+        // tab.url 为空（侧边栏上下文）：用 content script getPage 拿真实 URL/title，拿不到则显示切换提示
+        let page = null;
+        let realUrl = url;
+        if (!realUrl) {
+            const res = await sendToContent({ command: 'getPage' }, tab.id);
+            if (res && res.ok && res.page) {
+                page = res.page;
+                realUrl = res.page.url || '';
+                tab.url = realUrl;
+                tab.title = tab.title || res.page.title;
+            }
+        }
+        if (page) state.page = page;
+
+        // 回源页：以 URL 为唯一判据（同 tab 导航到子页后 tab.id 不变，不能凭 id 判断）；
+        // realUrl 拿不到（getPage 失败）时不猜，落到页面切换提示。
+        const isSourceTab = !!(state.sourceUrl && normUrl(realUrl) && normUrl(realUrl) === normUrl(state.sourceUrl));
+        if (isSourceTab) {
+            state.childMode = false;
+            state.childTabId = null;
+            state.childUrl = '';
+            state.pageSwitch = null;
+            state.restricted = false;
+            renderPageCard();
+            // 源页内容可能已变化（如用户手动刷新）：重新 analyze 以刷新候选/标签（不覆盖已确认的 itemSelector/fields）
+            await analyze(true);
+            return;
+        }
+
+        // 子页识别：
+        //   1) 新 tab 场景：显式登记的 childTabId（与 sourceTabId 不同）命中当前 tab；
+        //   2) 已在子页模式且 tab/URL 未变（含「作为子页配置」显式进入的同 tab 场景）；
+        //   3) 同 tab 场景：URL 匹配 preview 记录 link / link 规则 sampleHref。
+        const isChildTab = state.childTabId != null && state.sourceTabId != null &&
+            state.childTabId !== state.sourceTabId && tab.id === state.childTabId;
+        const staysChild = state.childMode && state.childTabId != null &&
+            tab.id === state.childTabId && !!state.childUrl &&
+            normUrl(realUrl) === normUrl(state.childUrl);
+        if (isChildTab || staysChild || isKnownChildUrl(realUrl)) {
+            state.restricted = false;
+            enterChildMode(tab, realUrl);
+            return;
+        }
+
+        // 其他页面：页面切换提示，不动源状态
+        state.restricted = isRestricted(realUrl);
+        renderPageCard();
+        showPageSwitch(tab, realUrl);
+    }
+
+    // ===== 与 content script 通信 =====
+    // 失败分类（调用方按 reason 区分文案）：
+    //   'no_content'  chrome.tabs.sendMessage 抛错 / lastError（content script 不存在或旧版本未刷新）
+    //   'no_response' 消息送达但无响应（content 未注册 nwsSourcePicker case）
+    function sendToContent(message, tabIdOverride) {
+        return new Promise((resolve) => {
+            const tabId = typeof tabIdOverride === 'number' ? tabIdOverride : (state.tab && state.tab.id);
+            if (typeof tabId !== 'number') {
+                resolve({ ok: false, error: '无法确定当前标签页。', reason: 'no_tab' });
+                return;
+            }
+            try {
+                chrome.tabs.sendMessage(tabId, Object.assign({ type: 'nwsSourcePicker' }, message), (response) => {
+                    if (chrome.runtime.lastError) {
+                        resolve({ ok: false, error: '请刷新当前页面后重试', reason: 'no_content' });
+                        return;
+                    }
+                    if (!response || typeof response !== 'object') {
+                        resolve({ ok: false, error: '页面未返回结果，请刷新当前页面后重试。', reason: 'no_response' });
+                        return;
+                    }
+                    resolve(response);
+                });
+            } catch (error) {
+                resolve({ ok: false, error: '请刷新当前页面后重试', reason: 'no_content' });
+            }
+        });
+    }
+
+    async function analyze(force) {
+        if (state.restricted) return;
+        // 源锁定后：子页模式/页面切换提示期间绝不 analyze（候选/标签必须保持源页数据）
+        if (state.sourceLocked && (state.childMode || state.pageSwitch)) return;
+        const res = await sendToContent({ command: 'analyze' });
+        // 旧版 content script 可能返回 { success: false } / { ok: false, error: 'unsupported_command' }
+        // （无 nwsSourcePicker case 的旧 toolsbar）：统一提示刷新，不透出英文错误码
+        if (res.success === false || res.error === 'unsupported_command') {
+            state.analyze = null;
+            setAnalyzeEmpty('当前页面不支持分析，请刷新当前页面后重试。');
+            return;
+        }
+        if (!res.ok) {
+            // content script 不存在/旧版本（no_content/no_response）：提示刷新
+            state.analyze = null;
+            setAnalyzeEmpty(res.reason === 'no_content' || res.reason === 'no_response'
+                ? (res.error || '请刷新当前页面后重试。')
+                : (res.error || '分析失败。'));
+            return;
+        }
+        state.analyze = res;
+        if (res.page && res.page.url && (!state.tab || !state.tab.url)) {
+            state.page = res.page;
+            renderPageCard();
+        }
+        renderCandidates();
+        renderTagChips();
+        applySuggestions(res.suggestions);
+        schedulePreview();
+    }
+
+    function setAnalyzeEmpty(text) {
+        els.candidates.hidden = false;
+        els.candidatesList.innerHTML = '';
+        els.candidatesEmpty.hidden = false;
+        els.candidatesEmpty.textContent = text || '当前页暂无可识别的列表。可直接点选列表项。';
+    }
+
+    function renderCandidates() {
+        const list = state.analyze && state.analyze.candidates;
+        els.candidates.hidden = false;
+        els.candidatesList.innerHTML = '';
+        if (!list || !list.length) {
+            els.candidatesEmpty.hidden = false;
+            els.candidatesEmpty.textContent = '未识别到候选列表。可在页面上直接点选列表项。';
+            return;
+        }
+        els.candidatesEmpty.hidden = true;
+        list.forEach((c, i) => {
+            const card = document.createElement('article');
+            card.className = 'nws-sb-cand';
+            const sampleLink = (c.sample && c.sample.link) || '';
+            const fieldKeys = candidateFieldKeys(c);
+            card.innerHTML =
+                '<div class="nws-sb-cand-head">' +
+                    '<span class="nws-sb-cand-count">' + esc(c.count != null ? c.count : '?') + ' 项</span>' +
+                    (c.sample && c.sample.title ? '<span class="nws-sb-cand-title">' + esc(c.sample.title) + '</span>' : '') +
+                '</div>' +
+                (sampleLink ? '<p class="nws-sb-cand-href">' + esc(sampleLink) + '</p>' : '') +
+                (fieldKeys.length
+                    ? '<p class="nws-sb-cand-fields">字段建议：' + fieldKeys.map((k) => esc(k)).join('、') + '</p>' : '') +
+                '<div class="nws-sb-cand-actions">' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="use" data-idx="' + i + '">使用此列表</button>' +
+                '</div>';
+            els.candidatesList.appendChild(card);
+        });
+    }
+
+    /**
+     * picker 的字段建议是对象 { title:"h3 a", link:"a", date:"time", tags:".tag", ... }。
+     * 统一转成 [{ name, selector, token }]：link 用 @href，其余 @text；跳过 image（当前 token 无法取 src）。
+     */
+    function normalizeFieldSuggestions(fields) {
+        const out = [];
+        if (!fields || typeof fields !== 'object') return out;
+        Object.keys(fields).forEach((name) => {
+            if (name === 'image') return;
+            const selector = String(fields[name] || '').trim();
+            if (!selector) return;
+            out.push({ name: name, selector: selector, token: name === 'link' ? '@href' : '@text' });
+        });
+        return out;
+    }
+
+    /** 应用字段建议：仅在 state.fields 为空时填充，不覆盖用户已编辑的字段。 */
+    function applyFieldSuggestions(fields) {
+        if (state.fields.length > 0) return;
+        const normalized = normalizeFieldSuggestions(fields);
+        if (!normalized.length) return;
+        state.fields = normalized;
+        renderFields();
+        schedulePreview();
+    }
+
+    function applySuggestions(suggestions) {
+        // picker 的 suggestions 只有 { name, archetype, kind }，没有 fields。
+        // 仅在用户未手动编辑（无 touched 标记）时应用；字段预填只由「使用此列表」/列表点选触发。
+        if (!suggestions) return;
+        if (suggestions.name && !els.name.dataset.touched && !els.name.value.trim()) {
+            els.name.value = String(suggestions.name).slice(0, 128);
+        }
+        if (suggestions.archetype) {
+            const opt = Array.from(els.archetype.options).find((o) => o.value === String(suggestions.archetype));
+            if (opt) els.archetype.value = opt.value;
+        }
+        if (suggestions.kind) {
+            const opt = Array.from(els.kind.options).find((o) => o.value === String(suggestions.kind));
+            if (opt) els.kind.value = opt.value;
+        }
+    }
+
+    // ===== 页面点选 =====
+    // 页面点选启动。sourceLocked 时子页模式/切换提示期间只允许子页字段点选；
+    // 源页模式（回源）或字段/链接/过滤点选需要源页上下文，禁止在子页上执行。
+    async function startPick(kind, fieldKey, tabIdOverride, linkIndex) {
+        if (state.restricted) {
+            showToast('受限页面无法点选。', 'warn');
+            return;
+        }
+        const targetTabId = typeof tabIdOverride === 'number' ? tabIdOverride : null;
+        // 点选目标 tab 与 active tab 不一致时（子页字段点选场景）不依赖 active 页
+        if (state.sourceLocked && kind !== 'childField' && (state.childMode || state.pageSwitch)) {
+            showToast(state.childMode ? '请先返回列表页再选择列表/字段。' : '请先处理页面切换提示。', 'warn');
+            return;
+        }
+        // 链接/子页字段点选归属规则下标：显式传入，否则取 active，再否则取 0
+        let pendingLinkIndex = -1;
+        if (kind === 'link' || kind === 'childField') {
+            pendingLinkIndex = typeof linkIndex === 'number' ? linkIndex
+                : (state.activeLinkIndex >= 0 ? state.activeLinkIndex : 0);
+            if (kind === 'childField' && !state.linkRules[pendingLinkIndex]) {
+                showToast('请先添加链接规则。', 'warn');
+                return;
+            }
+        }
+        // 子页字段点选仅允许在 childTabId 对应 tab 上执行
+        if (kind === 'childField') {
+            const activeTab = state.tab;
+            const targetId = typeof tabIdOverride === 'number' ? tabIdOverride : (activeTab ? activeTab.id : null);
+            if (state.childTabId == null || targetId !== state.childTabId) {
+                showToast('请先切换到子页再选择子页字段。', 'warn');
+                return;
+            }
+        }
+        const msg = { command: 'start', mode: kind };
+        if (fieldKey) msg.fieldKey = fieldKey;
+        // picker 只读 request.itemSelector 作为 field/link/tag/filter 的 scope
+        if (kind === 'field' || kind === 'link' || kind === 'filter') {
+            if (!state.itemSelector) {
+                showToast(kind === 'filter' ? '请先选择列表，再点选要移除的节点。' : '请先选择列表。', 'warn');
+                return;
+            }
+            msg.itemSelector = state.itemSelector;
+            msg.scope = state.itemSelector; // 兼容旧键
+        }
+        const res = await sendToContent(msg, targetTabId);
+        if (!res.ok) {
+            showToast(res.error === 'scope_not_found' ? '选区未找到：请先在页面上设置有效的列表选择器。' : (res.error || '点选启动失败。'), 'danger');
+            return;
+        }
+        state.pending = { kind: kind, fieldKey: fieldKey || '', linkIndex: pendingLinkIndex };
+        setPickHint('请在页面上点击要选取的' + pickLabel(kind) + '…', true);
+    }
+
+    function pickLabel(kind) {
+        return ({ list: '列表项', field: '字段', link: '链接', filter: '要移除的节点', childField: '子页字段' })[kind] || '元素';
+    }
+
+    function stopPick() {
+        sendToContent({ command: 'stop' });
+        state.pending = null;
+        setPickHint('', false);
+    }
+
+    function setPickHint(text, active) {
+        els.pickHint.hidden = !text;
+        els.pickHint.textContent = text;
+        els.btnPickList.classList.toggle('nws-btn-primary', !!active);
+    }
+
+    function handlePickResult(message) {
+        const pending = state.pending;
+        if (!pending) return;
+        state.pending = null;
+        setPickHint('', false);
+
+        if (pending.kind === 'list') {
+            // picker 回传 payload:{ listSelector, itemSelector, count, sample, fields, samples, tags }
+            const payload = message.payload && typeof message.payload === 'object' ? message.payload : {};
+            if (payload.itemSelector) {
+                state.itemSelector = String(payload.itemSelector);
+                state.listSelector = payload.listSelector ? String(payload.listSelector) : state.listSelector;
+                els.itemSelector.value = state.itemSelector;
+                applyFieldSuggestions(payload.fields);
+                // 页面点选列表 → 源页锁定（候选「使用此列表」/手动 itemSelector 同样锁定）
+                lockSourcePage();
+            }
+            showToast('已填入列表选择器。', 'ok');
+            schedulePreview();
+            return;
+        }
+        if (pending.kind === 'field' && pending.fieldKey) {
+            const sel = (message.payload && (message.payload.selector || message.payload.css)) || message.payload;
+            if (sel) {
+                const row = state.fields.find((f) => f.name === pending.fieldKey);
+                if (row) row.selector = String(sel);
+                renderFields();
+                schedulePreview();
+                scheduleRequestPreview();
+            }
+            return;
+        }
+        if (pending.kind === 'link') {
+            const sel = (message.payload && (message.payload.selector || message.payload.css)) || message.payload;
+            const href = message.payload && message.payload.href;
+            if (sel) {
+                let idx = typeof pending.linkIndex === 'number' ? pending.linkIndex : -1;
+                let rule = state.linkRules[idx];
+                if (!rule) {
+                    rule = makeLinkRule('', href || '');
+                    state.linkRules.push(rule);
+                    idx = state.linkRules.length - 1;
+                }
+                rule.selector = String(sel);
+                if (href) rule.sampleHref = String(href);
+                state.activeLinkIndex = idx;
+                renderLinks();
+                scheduleRequestPreview();
+            }
+            return;
+        }
+        if (pending.kind === 'filter') {
+            const sel = (message.payload && (message.payload.selector || message.payload.css)) || message.payload;
+            if (sel) {
+                const s = String(sel);
+                if (state.filters.pick.indexOf(s) === -1) state.filters.pick.push(s);
+                renderFilterChips();
+                schedulePreview();
+                scheduleRequestPreview();
+            }
+            return;
+        }
+        if (pending.kind === 'childField') {
+            // 子页字段：名称来自发送时带的 fieldKey（规则卡内输入框），picker 原样回传。
+            // 结果写回 pending.linkIndex 指定规则的 childFields（多规则互相隔离）。
+            const name = message.fieldKey || '';
+            const sel = message.payload && typeof message.payload.selector === 'string' ? message.payload.selector : '';
+            const sampleText = message.payload && message.payload.text;
+            const rule = state.linkRules[typeof pending.linkIndex === 'number' ? pending.linkIndex : state.activeLinkIndex];
+            if (name && sel && rule) {
+                const fields = rule.childFields || (rule.childFields = []);
+                const existing = fields.find((f) => f.name === name);
+                if (existing) {
+                    existing.selector = String(sel);
+                    existing.sample = sampleText ? String(sampleText) : existing.sample;
+                } else {
+                    fields.push({ name: String(name), selector: String(sel), token: '@text', sample: sampleText ? String(sampleText) : '' });
+                }
+                renderRuleFields(state.linkRules.indexOf(rule));
+                renderLinksActive();
+                scheduleRequestPreview();
+                showToast('已为规则 ' + (state.linkRules.indexOf(rule) + 1) + ' 添加子页字段「' + name + '」。', 'ok');
+            } else if (!name) {
+                showToast('子页字段缺少名称，请在子页字段区填写名称后再点选。', 'warn');
+            } else if (!rule) {
+                showToast('对应链接规则已删除，请重新选择规则后再点子页字段。', 'warn');
+            }
+            return;
+        }
+    }
+
+    // ===== 字段映射 =====
+    // picker 的 fields 是对象 { title, link, date, tags, summary, image }（值为选择器字符串），不是数组。
+    function candidateFieldKeys(c) {
+        if (!c || !c.fields || typeof c.fields !== 'object') return [];
+        return Object.keys(c.fields).filter((k) => k !== 'image');
+    }
+
+    function fieldRowHtml(f) {
+        return (
+            '<div class="nws-sb-frow" data-name="' + esc(f.name) + '">' +
+                '<div class="nws-sb-frow-top">' +
+                    '<input type="text" class="nws-input" data-role="name" aria-label="字段名" placeholder="字段名" value="' + esc(f.name) + '" maxlength="64">' +
+                    '<button type="button" class="nws-sb-iconbtn" data-role="pick" aria-label="页面选择字段选择器">' +
+                        '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>' +
+                    '</button>' +
+                    '<button type="button" class="nws-sb-iconbtn nws-sb-iconbtn-danger" data-role="del" aria-label="删除字段">' +
+                        '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+                    '</button>' +
+                '</div>' +
+                '<div class="nws-sb-frow-bottom">' +
+                    '<input type="text" class="nws-input nws-sb-mono" data-role="selector" aria-label="字段选择器（相对列表项）" placeholder="相对列表项的选择器，如 .title" value="' + esc(f.selector) + '">' +
+                    '<select class="nws-select" data-role="token" aria-label="取值 token">' +
+                        JSON_TOKENS.map((t) => '<option value="' + t + '"' + (t === f.token ? ' selected' : '') + '>' + t + '</option>').join('') +
+                    '</select>' +
+                '</div>' +
+            '</div>'
+        );
+    }
+
+    function renderFields() {
+        els.fields.innerHTML = state.fields.map(fieldRowHtml).join('');
+    }
+
+    function collectFieldsFromDom() {
+        return Array.from(els.fields.querySelectorAll('.nws-sb-frow')).map((row) => ({
+            name: row.querySelector('[data-role="name"]').value.trim(),
+            selector: row.querySelector('[data-role="selector"]').value.trim(),
+            token: row.querySelector('[data-role="token"]').value,
+        }));
+    }
+
+    // ===== 过滤标签（页面 chips + tags 字段映射） =====
+    // picker 的 tags 是对象数组 { value, count, source }（旧版可能为字符串数组）；
+    // 统一取 value 显示（兼容字符串），tagFilters 存 value，避免 [object Object]。
+    function tagText(t) {
+        if (t == null) return '';
+        if (typeof t === 'string') return t;
+        if (typeof t === 'object') {
+            const v = t.value != null ? t.value : (t.text != null ? t.text : '');
+            return String(v);
+        }
+        return String(t);
+    }
+
+    function renderTagChips() {
+        const tags = (state.analyze && state.analyze.tags) || [];
+        els.tagChips.innerHTML = '';
+        if (!tags.length) {
+            els.tagChipsEmpty.hidden = false;
+            return;
+        }
+        els.tagChipsEmpty.hidden = true;
+        tags.forEach((t) => {
+            const text = tagText(t);
+            if (!text) return;
+            const entry = state.tagFilters.find((f) => f.text === text);
+            const mode = entry ? entry.mode : 'ignore';
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = 'nws-sb-tagchip' + (mode !== 'ignore' ? ' nws-sb-tagchip-' + mode : '');
+            chip.textContent = text + (mode === 'ignore' ? '' : mode === 'include' ? '（包含）' : '（排除）');
+            chip.setAttribute('aria-pressed', String(mode !== 'ignore'));
+            chip.addEventListener('click', () => {
+                let cur = 'ignore';
+                const existing = state.tagFilters.find((f) => f.text === text);
+                if (existing) cur = existing.mode;
+                const next = cur === 'ignore' ? 'include' : cur === 'include' ? 'exclude' : 'ignore';
+                const idx = state.tagFilters.findIndex((f) => f.text === text);
+                const rec = { text: text, mode: next };
+                if (idx >= 0) state.tagFilters[idx] = rec; else state.tagFilters.push(rec);
+                renderTagChips();
+                renderPreview();
+            });
+            els.tagChips.appendChild(chip);
+        });
+    }
+
+    // ===== 过滤规则 =====
+    function allFilterCss() {
+        const out = [];
+        COMMON_FILTERS.forEach((f) => {
+            if (state.commonFilters[f.key]) out.push(f.css);
+        });
+        state.filters.custom.forEach((c) => { if (c) out.push(c); });
+        state.filters.pick.forEach((p) => { if (p) out.push(p); });
+        return out;
+    }
+
+    function renderFilterChips() {
+        els.filterPick.innerHTML = '';
+        state.filters.pick.forEach((css, i) => {
+            const chip = document.createElement('span');
+            chip.className = 'nws-sb-tagchip';
+            chip.textContent = css;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('aria-label', '移除 ' + css);
+            btn.innerHTML = '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+            btn.addEventListener('click', () => {
+                state.filters.pick.splice(i, 1);
+                renderFilterChips();
+                schedulePreview();
+            });
+            chip.appendChild(btn);
+            els.filterPick.appendChild(chip);
+        });
+    }
+
+    // ===== 子页面抓取（多条链接规则，各规则独立子页字段） =====
+    function renderLinks() {
+        els.links.innerHTML = state.linkRules.map((rule, i) => linkRuleCardHtml(rule, i)).join('');
+        state.linkRules.forEach((rule, i) => renderRuleFields(i));
+        renderLinksActive();
+    }
+
+    function linkRuleCardHtml(rule, i) {
+        const isCurrentChild = state.childMode && state.childUrl &&
+            rule.sampleHref && normUrl(rule.sampleHref) === normUrl(state.childUrl);
+        return (
+            '<div class="nws-sb-lrow" data-rule-idx="' + i + '">' +
+                '<div class="nws-sb-lrow-head">' +
+                    '<button type="button" class="nws-sb-rule-tab" data-role="setactive" aria-pressed="false">' +
+                        '<span class="nws-sb-rule-dot" aria-hidden="true"></span>规则 ' + (i + 1) +
+                        (isCurrentChild ? '<span class="nws-sb-rule-badge">当前子页</span>' : '') +
+                        (rule.selector ? '' : '<span class="nws-sb-rule-badge nws-sb-rule-badge-empty">未设置选择器</span>') +
+                    '</button>' +
+                    '<button type="button" class="nws-sb-iconbtn nws-sb-iconbtn-danger" data-role="dellink" aria-label="删除链接规则 ' + (i + 1) + '">' +
+                        '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+                    '</button>' +
+                '</div>' +
+                '<div class="nws-sb-frow-top">' +
+                    '<input type="text" class="nws-input nws-sb-mono" data-role="selector" aria-label="链接选择器（相对列表项）" placeholder="链接选择器，如 a.detail" value="' + esc(rule.selector) + '">' +
+                    '<select class="nws-select" data-role="method" aria-label="子页抓取方式">' +
+                        '<option value="requests"' + (rule.method === 'requests' ? ' selected' : '') + '>requests</option>' +
+                        '<option value="browser"' + (rule.method === 'browser' ? ' selected' : '') + '>browser</option>' +
+                    '</select>' +
+                '</div>' +
+                '<p class="nws-field-hint nws-sb-link-meta">样例 href：' + (rule.sampleHref ? esc(rule.sampleHref) : '未获取') + '</p>' +
+                '<div class="nws-sb-lrow-actions">' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="picklink">页面选择链接</button>' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="opensample">打开样例子页</button>' +
+                '</div>' +
+                '<div class="nws-sb-childfields" data-role="childwrap"></div>' +
+            '</div>'
+        );
+    }
+
+    // 高亮当前 active 规则卡
+    function renderLinksActive() {
+        els.links.querySelectorAll('.nws-sb-lrow').forEach((card) => {
+            const i = Number(card.dataset.ruleIdx);
+            const active = i === state.activeLinkIndex;
+            card.classList.toggle('nws-sb-lrow-active', active);
+            const tabBtn = card.querySelector('[data-role="setactive"]');
+            if (tabBtn) tabBtn.setAttribute('aria-pressed', String(active));
+        });
+    }
+
+    // 单条规则的子页字段区（点选结果返回时只刷新该规则，保留其他卡输入焦点）
+    function renderRuleFields(ruleIdx) {
+        const card = els.links.querySelector('.nws-sb-lrow[data-rule-idx="' + ruleIdx + '"]');
+        if (!card) return;
+        const wrap = card.querySelector('[data-role="childwrap"]');
+        const rule = state.linkRules[ruleIdx];
+        if (!wrap || !rule) return;
+        const fields = rule.childFields || [];
+        const childModeHint = state.childMode
+            ? '<p class="nws-field-hint nws-sb-link-childmode">子页模式：子页字段点选写回当前规则（规则 ' + (ruleIdx + 1) + '）。</p>'
+            : '<p class="nws-field-hint">打开该规则的样例子页后，填写字段名并点「选择子页字段」。</p>';
+        const rowsHtml = fields.map((f, i) =>
+            '<div class="nws-sb-frow" data-idx="' + i + '">' +
+                '<div class="nws-sb-frow-top">' +
+                    '<input type="text" class="nws-input" data-role="cname" aria-label="子页字段名" value="' + esc(f.name) + '">' +
+                    '<select class="nws-select" data-role="ctoken" aria-label="子页取值 token">' +
+                        JSON_TOKENS.map((t) => '<option value="' + t + '"' + (t === f.token ? ' selected' : '') + '>' + t + '</option>').join('') +
+                    '</select>' +
+                    '<button type="button" class="nws-sb-iconbtn nws-sb-iconbtn-danger" data-role="delchild" aria-label="删除子页字段">' +
+                        '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' +
+                    '</button>' +
+                '</div>' +
+                '<input type="text" class="nws-input nws-sb-mono" data-role="csel" aria-label="子页字段选择器" value="' + esc(f.selector) + '">' +
+                (f.sample ? '<p class="nws-field-hint">样例：' + esc(f.sample) + '</p>' : '') +
+            '</div>'
+        ).join('');
+        wrap.innerHTML =
+            '<p class="nws-field-label">子页字段（值取自点选样例，无法跨域预览）</p>' +
+            childModeHint +
+            rowsHtml +
+            '<div class="nws-sb-lrow-actions">' +
+                '<div class="nws-sb-inline">' +
+                    '<input type="text" class="nws-input" data-role="newchildname" aria-label="子页字段名" placeholder="子页字段名，如 content" maxlength="64">' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="pickchild">选择子页字段</button>' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="backlist">返回列表页</button>' +
+                '</div>' +
+            '</div>';
+    }
+
+    // ===== 本地标签 =====
+    function renderLocalTags() {
+        els.localTags.innerHTML = '';
+        state.localTags.forEach((t, i) => {
+            const chip = document.createElement('span');
+            chip.className = 'nws-sb-tagchip';
+            const label = document.createElement('span');
+            label.textContent = t;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('aria-label', '删除标签 ' + t);
+            btn.innerHTML = '<svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+            btn.addEventListener('click', () => {
+                state.localTags.splice(i, 1);
+                renderLocalTags();
+            });
+            chip.appendChild(label);
+            chip.appendChild(btn);
+            els.localTags.appendChild(chip);
+        });
+    }
+
+    function addLocalTag(raw) {
+        const tag = String(raw || '').trim().replace(/[，,]+$/g, '');
+        if (!tag) return;
+        if (state.localTags.length >= 10) { showToast('本地标签最多 10 个。', 'warn'); return; }
+        if (tag.length > 32) { showToast('单个标签不能超过 32 字符。', 'warn'); return; }
+        if (state.localTags.indexOf(tag) !== -1) return;
+        state.localTags.push(tag);
+        renderLocalTags();
+    }
+
+    // ===== 规则与请求预览（常驻） =====
+    // 数据来源：表单 DOM（collectFieldsFromDom / allFilterCss / els.*）+ state.preview（真实试抽）+
+    // state.previewFilters（picker preview 响应中的 filters:[{selector,matched,records}]，未返回时为空）。
+    // 不伪造任何规则；无值显示「未设置 / 待试抽 / 未测试」。
+
+    function rpRow(label, value, note) {
+        const v = (value == null || value === '') ? '未设置' : String(value);
+        const noteHtml = note ? '<span class="nws-sb-rp-note">' + esc(note) + '</span>' : '';
+        return '<div class="nws-sb-rp-row"><span class="nws-sb-rp-label">' + esc(label) + '</span><span class="nws-sb-rp-value">' + esc(v) + noteHtml + '</span></div>';
+    }
+
+    function rpBlock(title, rowsHtml, emptyText) {
+        return '<section class="nws-sb-rp-block"><h3 class="nws-sb-rp-block-title">' + esc(title) + '</h3>' +
+            (rowsHtml ? rowsHtml : '<p class="nws-sb-rp-empty">' + esc(emptyText) + '</p>') + '</section>';
+    }
+
+    function rpSampleFor(name) {
+        const rec = state.preview.records && state.preview.records[0];
+        if (!rec || typeof rec !== 'object') return null;
+        return rec[name] != null ? String(rec[name]) : null;
+    }
+
+    function rpFieldStatus(f) {
+        if (!f.name || !f.selector) return '不完整';
+        if (state.preview.error) return '待试抽';
+        if (state.preview.count === 0) return '试抽 0 条';
+        const sample = rpSampleFor(f.name);
+        return sample != null && sample !== '' ? '已命中' : '试抽未命中';
+    }
+
+    function renderRequestPreview() {
+        if (!els.rpChecklist || !els.rpJson) return;
+
+        const fields = collectFieldsFromDom();
+        const filters = allFilterCss();
+
+        // 1. 字段映射
+        let fieldsHtml = '';
+        if (fields.length) {
+            fieldsHtml = fields.map((f) => {
+                const sample = rpSampleFor(f.name);
+                const status = rpFieldStatus(f);
+                return '<div class="nws-sb-rp-row"><span class="nws-sb-rp-label">' + esc(f.name || '（未命名）') + '</span>' +
+                    '<span class="nws-sb-rp-value"><code class="nws-sb-rp-code">' + esc(f.selector || '未设置') + '</code>' +
+                    '<span class="nws-sb-rp-tag">' + esc(f.token || '@text') + '</span>' +
+                    '<span class="nws-sb-rp-sample">' + (sample != null && sample !== '' ? '样例：' + esc(sample.slice(0, 80)) : '试抽未命中') + '</span>' +
+                    '<span class="nws-sb-rp-status" data-state="' + (status === '已命中' ? 'ok' : 'warn') + '">' + esc(status) + '</span></span></div>';
+            }).join('');
+        }
+
+        // 2. 过滤规则（picker 返回 filters:[{selector,matched,records}] 时显示真实数字；否则「待试抽」）
+        let filtersHtml = '';
+        if (filters.length) {
+            filtersHtml = filters.map((css) => {
+                const m = Array.isArray(state.previewFilters)
+                    ? state.previewFilters.find((x) => x && x.selector === css)
+                    : null;
+                let detail;
+                if (m && typeof m.matched === 'number') {
+                    detail = '命中 ' + m.matched + ' 条' + (typeof m.records === 'number' ? '（移除 ' + m.records + ' 条记录）' : '');
+                } else {
+                    detail = '待试抽';
+                }
+                return '<div class="nws-sb-rp-row"><span class="nws-sb-rp-label"><code class="nws-sb-rp-code">' + esc(css) + '</code></span>' +
+                    '<span class="nws-sb-rp-value">' + esc(detail) + '</span></div>';
+            }).join('');
+        }
+
+        // 3. 子页链接规则（多条，各规则独立子页字段；空 selector 规则标注「不提交」）
+        let linksHtml = '';
+        if (state.linkRules.length) {
+            linksHtml = state.linkRules.map((rule, ri) => {
+                const valid = !!(rule.selector && rule.selector.trim());
+                let html = '<div class="nws-sb-rp-row"><span class="nws-sb-rp-label">链接规则 ' + (ri + 1) + '</span>' +
+                    '<span class="nws-sb-rp-value"><code class="nws-sb-rp-code">' + esc(rule.selector || '未设置') + '</code>' +
+                    '<span class="nws-sb-rp-tag">' + esc(rule.method || 'requests') + '</span>' +
+                    (valid ? '' : '<span class="nws-sb-rp-tag">不提交</span>') +
+                    '<span class="nws-sb-rp-sample">样例 href：' + (rule.sampleHref ? esc(rule.sampleHref) : '未获取') + '</span></span></div>';
+                const childFields = rule.childFields || [];
+                if (childFields.length) {
+                    html += childFields.map((cf) =>
+                        '<div class="nws-sb-rp-row nws-sb-rp-sub"><span class="nws-sb-rp-label">' + esc(cf.name || '（未命名）') + '</span>' +
+                        '<span class="nws-sb-rp-value"><code class="nws-sb-rp-code">' + esc(cf.selector || '未设置') + '</code>' +
+                        '<span class="nws-sb-rp-tag">' + esc(cf.token || '@text') + '</span>' +
+                        '<span class="nws-sb-rp-sample">' + (cf.sample ? '样例：' + esc(cf.sample.slice(0, 80)) : '未测试') + '</span></span></div>'
+                    ).join('');
+                }
+                return html;
+            }).join('');
+        }
+
+        // 4. 调度与运行
+        const triggerOpt = TRIGGERS.find((t) => t.value === els.trigger.value);
+        const triggerText = els.trigger.value ? (triggerOpt ? triggerOpt.label : els.trigger.value) : '立即执行一次（不填 trigger）';
+        const dedupText = els.dedupStrategy.value === 'fields'
+            ? 'fields（' + (els.dedupFields.value.trim() || '未填字段') + '）'
+            : els.dedupStrategy.value;
+        const incText = els.incMode.value === 'none' ? '不启用'
+            : els.incMode.value + (els.incField.value.trim() ? '（字段 ' + els.incField.value.trim() + '）' : '');
+        const rateText = 'qps ' + (els.qps.value || '未设置') + ' / 并发 ' + (els.concurrency.value || '未设置') +
+            ' / 间隔 ' + (els.interval.value || '未设置') + 'ms / 退避 ' + (els.backoff.value.trim() || '未设置');
+        const retentionParts = [];
+        if (els.retentionRecords.value.trim() !== '') retentionParts.push('records ' + els.retentionRecords.value.trim() + ' 天');
+        if (els.retentionInternal.value.trim() !== '') retentionParts.push('内部 ' + els.retentionInternal.value.trim() + ' 天');
+        if (els.retentionPublished.value.trim() !== '') retentionParts.push('已发布 ' + els.retentionPublished.value.trim() + ' 天');
+        const scheduleHtml =
+            rpRow('trigger', triggerText) +
+            rpRow('depth', els.depth.value) +
+            rpRow('dedup', dedupText) +
+            rpRow('incremental', incText) +
+            rpRow('rate_limit', rateText) +
+            rpRow('compliance', 'robots: ' + els.robots.value + ' / tos: ' + els.tos.value) +
+            rpRow('retention', retentionParts.length ? retentionParts.join('，') : '') +
+            rpRow('note', els.note.value.trim());
+
+        // 5. 源设置
+        const ladder = collectLadder();
+        const sourceHtml =
+            rpRow('name', els.name.value.trim()) +
+            rpRow('entry_url', els.entryUrl.value.trim()) +
+            rpRow('archetype', els.archetype.value) +
+            rpRow('risk_tier', els.riskTier.value) +
+            rpRow('kind', els.kind.value ? els.kind.value : '未设置（默认 news）') +
+            rpRow('ladder', ladder.length ? ladder.join('、') : '') +
+            rpRow('enabled', els.enabled.checked ? '启用' : '停用');
+
+        // 6. 本地标签与过滤标签（本地，不随导入提交）
+        const localHtml =
+            rpRow('本地标签', state.localTags.length ? state.localTags.join('、') : '', '本地，不随导入提交') +
+            rpRow('过滤标签 include', state.tagFilters.filter((f) => f.mode === 'include').map((f) => f.text).join('、'), '本地，不随导入提交') +
+            rpRow('过滤标签 exclude', state.tagFilters.filter((f) => f.mode === 'exclude').map((f) => f.text).join('、'), '本地，不随导入提交');
+        // 页面标签字段若在 attr 中则照常显示
+        let tagFieldRow = '';
+        if (state.tagField && state.tagField.name && state.tagField.selector) {
+            tagFieldRow = rpRow('标签字段 ' + state.tagField.name, state.tagField.selector + '（' + state.tagField.token + '）', '随导入提交');
+        }
+
+        // 试抽状态行
+        let previewStatus = '尚未试抽';
+        if (state.preview.error) previewStatus = '试抽失败：' + state.preview.error;
+        else if (state.preview.count > 0) previewStatus = '试抽 ' + state.preview.count + ' 条';
+        else if (state.itemSelector) previewStatus = '试抽 0 条';
+
+        els.rpChecklist.innerHTML =
+            '<div class="nws-sb-rp-row nws-sb-rp-previewstatus"><span class="nws-sb-rp-label">试抽状态</span><span class="nws-sb-rp-value">' + esc(previewStatus) + '</span></div>' +
+            rpBlock('字段映射', fieldsHtml, '暂无字段映射。') +
+            rpBlock('过滤规则', filtersHtml + tagFieldRow, '暂无过滤规则。') +
+            rpBlock('子页链接规则', linksHtml, '暂无链接规则。') +
+            rpBlock('调度与运行', scheduleHtml, '') +
+            rpBlock('源设置', sourceHtml, '') +
+            rpBlock('本地标签与过滤标签', localHtml, '暂无本地标签。');
+
+        // 请求 JSON：buildPayload() 当前配置（未过校验也显示，不阻止）
+        let jsonText = '';
+        try {
+            jsonText = JSON.stringify(buildPayload(), null, 2);
+        } catch (error) {
+            jsonText = '{\n  "error": "' + esc(String((error && error.message) || error)) + '"\n}';
+        }
+        els.rpJson.textContent = jsonText;
+    }
+
+    function scheduleRequestPreview() {
+        debounce('requestPreview', renderRequestPreview, 200);
+    }
+
+    function setRpOpen(open) {
+        state.rpOpen = !!open;
+        if (els.rpBody) els.rpBody.hidden = !state.rpOpen;
+        if (els.rpToggle) {
+            els.rpToggle.textContent = state.rpOpen ? '收起' : '展开';
+            els.rpToggle.setAttribute('aria-expanded', String(state.rpOpen));
+        }
+    }
+
+    // ===== 预览 =====
+    function schedulePreview() {
+        debounce('preview', runPreview, 300);
+    }
+
+    async function runPreview() {
+        if (state.restricted) return;
+        // 子页模式：列表 preview 暂停，保留源页最后一次 preview
+        if (state.childMode) {
+            renderChildPreviewNotice();
+            return;
+        }
+        if (!state.itemSelector) {
+            state.preview = { count: 0, records: [], error: '尚未设置列表选择器。' };
+            state.previewFilters = [];
+            renderPreview();
+            scheduleRequestPreview();
+            return;
+        }
+        const fields = collectFieldsFromDom();
+        state.fields = fields;
+        const attr = {};
+        fields.forEach((f) => {
+            if (!f.name || !f.selector) return;
+            attr[f.name] = { selector: f.selector, token: f.token };
+        });
+        // tags 字段映射也要进预览，否则本地标签过滤拿不到 tags
+        if (state.tagField && state.tagField.name && state.tagField.selector) {
+            attr[state.tagField.name] = { selector: state.tagField.selector, token: state.tagField.token };
+        }
+        const filters = allFilterCss();
+        const res = await sendToContent({
+            command: 'preview',
+            itemSelector: state.itemSelector,
+            attr: attr,
+            filters: filters,
+            limit: 5,
+        });
+        if (!res.ok) {
+            state.preview = { count: 0, records: [], error: res.error || '预览失败。' };
+            state.previewFilters = [];
+            renderPreview();
+            scheduleRequestPreview();
+            return;
+        }
+        state.preview = { count: res.count || 0, records: res.records || [], error: '' };
+        // picker preview 响应可带 filters:[{selector,matched,records}]（逐条过滤命中统计）；未返回时为空数组
+        state.previewFilters = Array.isArray(res.filters) ? res.filters : [];
+        renderPreview();
+        scheduleRequestPreview();
+    }
+
+    // 子页模式预览区提示：保留源页最后一次 preview 记录，仅显示暂停说明
+    function renderChildPreviewNotice() {
+        if (els.previewTableWrap && !els.previewTableWrap.hidden) {
+            els.previewCount.textContent = '子页模式，列表预览暂停；返回列表页恢复';
+            els.previewError.hidden = true;
+            return;
+        }
+        els.previewEmpty.hidden = false;
+        els.previewEmpty.textContent = '子页模式，列表预览暂停；返回列表页恢复。';
+        els.previewCount.textContent = '';
+        els.previewError.hidden = true;
+    }
+
+    function recordText(r) {
+        if (r == null) return '';
+        if (typeof r === 'string') return r;
+        return Object.values(r).map((v) => (v == null ? '' : String(v))).join(' ');
+    }
+
+    function renderPreview() {
+        // 每次列表渲染先清空子页预览：错误/无记录/本地过滤为空时旧子页卡不残留
+        clearDetailPreview();
+        // 本地标签过滤（仅预览，不随导入提交）
+        const includes = state.tagFilters.filter((f) => f.mode === 'include');
+        const excludes = state.tagFilters.filter((f) => f.mode === 'exclude');
+        let records = state.preview.records;
+        if (includes.length || excludes.length) {
+            records = records.filter((r) => {
+                const text = recordText(r);
+                if (includes.length && !includes.some((f) => text.indexOf(f.text) !== -1)) return false;
+                if (excludes.some((f) => text.indexOf(f.text) !== -1)) return false;
+                return true;
+            });
+        }
+
+        els.previewCount.textContent = state.preview.error
+            ? '' : '命中 ' + state.preview.count + ' 条' + (records.length !== state.preview.count ? '（本地过滤后显示 ' + records.length + ' 条）' : '');
+        els.previewError.hidden = !state.preview.error;
+        els.previewError.textContent = state.preview.error;
+
+        if (state.preview.error) {
+            els.previewTableWrap.hidden = true;
+            els.previewEmpty.hidden = false;
+            els.previewEmpty.textContent = state.preview.error;
+            clearDetailPreview();
+            return;
+        }
+        if (!records.length) {
+            els.previewTableWrap.hidden = true;
+            els.previewEmpty.hidden = false;
+            els.previewEmpty.textContent = state.preview.count === 0
+                ? '当前选择器在当前页命中 0 条。请重新选择列表或调整字段。'
+                : '本地过滤后无剩余记录。';
+            clearDetailPreview();
+            return;
+        }
+        els.previewEmpty.hidden = true;
+        els.previewTableWrap.hidden = false;
+
+        const names = [];
+        records.forEach((r) => {
+            if (r && typeof r === 'object') Object.keys(r).forEach((k) => { if (names.indexOf(k) === -1) names.push(k); });
+        });
+        let html = '<thead><tr>' + names.map((n) => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>';
+        records.forEach((r) => {
+            html += '<tr>' + names.map((n) => '<td>' + esc(recordText(r && r[n])) + '</td>').join('') + '</tr>';
+        });
+        html += '</tbody>';
+        els.previewTable.innerHTML = html;
+
+        // 预览拿到记录后补齐空 sampleHref 的链接规则（AI 回填场景）；
+        // 只调用 renderLinks() 刷新规则卡，不调度任何预览，避免循环。
+        const first = state.preview.records && state.preview.records[0];
+        if (first && first.link) {
+            let filled = false;
+            state.linkRules.forEach((r) => {
+                if (r && r.selector && !r.sampleHref) {
+                    r.sampleHref = String(first.link);
+                    filled = true;
+                }
+            });
+            if (filled) renderLinks();
+        }
+
+        // 列表渲染完成后调度子页预览（无有效链接规则/depth=0 时 runDetailPreview 自行清空）
+        scheduleDetailPreview();
+    }
+
+    // ===== 子页预览（第 5 组：testCrawl 前 3 条子页，时间/正文/发布源）=====
+    // 不改动 runPreview 列表逻辑；testCrawl 为既有函数声明（提升），复用既有 bridge，
+    // 不另发 content 消息。seq 防旧响应覆盖新结果。
+
+    function scheduleDetailPreview() {
+        debounce('detailPreview', runDetailPreview, 400);
+    }
+
+    async function runDetailPreview() {
+        // 受限页 / 子页模式不抓
+        if (state.restricted || state.childMode) { clearDetailPreview(); return; }
+        const links = state.linkRules.filter((r) => r && r.selector && r.childFields && r.childFields.length);
+        const depth = Number(els.depth.value) || 0;
+        // 无选择器 / 无记录 / depth<=0 / 无有效链接规则 → 清空，不发请求
+        if (!state.itemSelector || !state.preview.records.length || depth <= 0 || !links.length) {
+            clearDetailPreview();
+            return;
+        }
+        const seq = ++state.detailPreviewSeq;
+        state.detailPreview = { records: [], error: '', loading: true };
+        renderDetailPreview();
+        const res = await testCrawl({ limit: 3 });
+        if (seq !== state.detailPreviewSeq) return; // 旧响应：已被新请求/清空取代
+        if (!res || !res.ok) {
+            const raw = res && res.error;
+            const msg = (raw && (raw.message || raw)) || '子页抓取失败';
+            state.detailPreview = { records: [], error: String(msg), loading: false };
+            renderDetailPreview();
+            return;
+        }
+        state.detailPreview = { records: (res.data && res.data.records) || [], error: '', loading: false };
+        renderDetailPreview();
+    }
+
+    function clearDetailPreview() {
+        state.detailPreviewSeq += 1;
+        state.detailPreview = { records: [], error: '', loading: false };
+        if (els.detailPreviewWrap) els.detailPreviewWrap.hidden = true;
+        if (els.detailPreviewCount) els.detailPreviewCount.textContent = '';
+        if (els.detailPreviewList) els.detailPreviewList.innerHTML = '';
+    }
+
+    // 时间清理：含「来源」时截断到「来源」之前并 trim（如「2026-12-02 17:32 来源：新华社」→「2026-12-02 17:32」）
+    function detailPublishedAt(text) {
+        const s = String(text == null ? '' : text).trim();
+        const idx = s.indexOf('来源');
+        return idx >= 0 ? s.slice(0, idx).trim() : s;
+    }
+
+    // 来源清理：去掉开头「来源：」「来源:」及前导空格（只显示「新华社」）
+    function detailSourceText(text) {
+        const s = String(text == null ? '' : text).trim();
+        return s.replace(/^来源\s*[:：]\s*/, '').trim();
+    }
+
+    function detailPreviewCard(rec) {
+        const r = rec && typeof rec === 'object' ? rec : {};
+        const detail = r.detail && typeof r.detail === 'object' ? r.detail : null;
+        const list = r.list && typeof r.list === 'object' ? r.list : null;
+
+        const card = document.createElement('div');
+        card.className = 'nws-sb-detail-card';
+
+        const title = document.createElement('p');
+        title.className = 'nws-sb-detail-card-title';
+        let titleText = detail ? String(detail.title == null ? '' : detail.title).trim() : '';
+        if (!titleText && list) titleText = String(list.title == null ? '' : list.title).trim();
+        title.textContent = titleText || '未识别标题';
+        card.appendChild(title);
+
+        if (detail) {
+            const metaParts = [];
+            const published = detailPublishedAt(detail.published_at);
+            if (published) metaParts.push(published);
+            const source = detailSourceText(detail.source);
+            if (source) metaParts.push(source);
+            if (metaParts.length) {
+                const meta = document.createElement('p');
+                meta.className = 'nws-sb-detail-card-meta';
+                meta.textContent = metaParts.join(' · ');
+                card.appendChild(meta);
+            }
+            const content = String(detail.content == null ? '' : detail.content).trim();
+            if (content) {
+                const body = document.createElement('p');
+                body.className = 'nws-sb-detail-card-body';
+                body.textContent = content.length > 160 ? content.slice(0, 160) + '…' : content;
+                card.appendChild(body);
+            }
+        }
+
+        if (r.error) {
+            const err = document.createElement('p');
+            err.className = 'nws-sb-detail-card-error';
+            err.textContent = '抓取失败：' + String(r.error);
+            card.appendChild(err);
+        }
+        if (r.link) {
+            const link = document.createElement('p');
+            link.className = 'nws-sb-detail-card-link';
+            link.textContent = String(r.link);
+            card.appendChild(link);
+        }
+        return card;
+    }
+
+    function renderDetailPreview() {
+        if (!els.detailPreviewWrap) return;
+        const dp = state.detailPreview;
+
+        if (dp.loading) {
+            els.detailPreviewWrap.hidden = false;
+            els.detailPreviewCount.textContent = '正在抓取子页…';
+            els.detailPreviewList.innerHTML = '';
+            return;
+        }
+        if (dp.error) {
+            els.detailPreviewWrap.hidden = false;
+            els.detailPreviewCount.textContent = '';
+            els.detailPreviewList.innerHTML = '';
+            const err = document.createElement('p');
+            err.className = 'nws-sb-detail-preview-error';
+            err.textContent = dp.error;
+            els.detailPreviewList.appendChild(err);
+            return;
+        }
+        if (!dp.records.length) { clearDetailPreview(); return; }
+
+        els.detailPreviewWrap.hidden = false;
+        els.detailPreviewCount.textContent = '子页 ' + dp.records.length + ' 条';
+        els.detailPreviewList.innerHTML = '';
+        dp.records.forEach((rec) => {
+            els.detailPreviewList.appendChild(detailPreviewCard(rec));
+        });
+    }
+
+    // ===== 校验与 payload =====
+    function collectLadder() {
+        return Array.from(els.ladderGroup.querySelectorAll('input[data-ladder]'))
+            .filter((cb) => cb.checked)
+            .map((cb) => cb.dataset.ladder);
+    }
+
+    function buildPayload() {
+        const fields = collectFieldsFromDom();
+        // entry_url 优先用户编辑值；为空时回退源页 URL（子页模式绝不覆盖）
+        const entryUrl = els.entryUrl.value.trim() || state.sourceUrl || '';
+        const source = {
+            name: els.name.value.trim(),
+            archetype: els.archetype.value,
+            risk_tier: els.riskTier.value,
+            entry_url: entryUrl,
+            ladder: collectLadder(),
+        };
+        if (els.kind.value) source.kind = els.kind.value;
+        source.enabled = els.enabled.checked;
+
+        const rate = {
+            qps: Number(els.qps.value),
+            concurrency: Number(els.concurrency.value),
+            min_interval_ms: Number(els.interval.value),
+            backoff: els.backoff.value.split(',').map((s) => Number(s.trim())).filter((n) => Number.isFinite(n)),
+        };
+        source.rate_limit = rate;
+        source.compliance = { robots: els.robots.value, tos: els.tos.value };
+
+        const retention = {};
+        if (els.retentionRecords.value.trim() !== '') retention.records_days = Number(els.retentionRecords.value);
+        if (els.retentionInternal.value.trim() !== '') retention.captures_internal_days = Number(els.retentionInternal.value);
+        if (els.retentionPublished.value.trim() !== '') retention.captures_published_days = Number(els.retentionPublished.value);
+        if (Object.keys(retention).length) source.retention = retention;
+
+        if (els.note.value.trim()) source.note = els.note.value.trim();
+
+        // template
+        const template = { selector: { css: state.itemSelector, value: '@text' } };
+        const filters = allFilterCss();
+        if (filters.length) template.filters = filters;
+        const attr = {};
+        fields.forEach((f) => {
+            if (!f.name || !f.selector) return;
+            attr[f.name] = { css: f.selector, value: f.token };
+        });
+        if (state.tagField && state.tagField.name && state.tagField.selector) {
+            attr[state.tagField.name] = { css: state.tagField.selector, value: state.tagField.token };
+        }
+        template.attr = attr;
+
+        // 仅提交 selector 非空的有效规则；空规则（用户尚未配置）不进 payload
+        const validRules = validLinkRules();
+        if (validRules.length) {
+            template.links = validRules.map((rule) => {
+                const linkAttr = {};
+                (rule.childFields || []).forEach((f) => {
+                    // childFields 无效项（缺名称/选择器）忽略
+                    if (f.name && f.selector) linkAttr[f.name] = { css: f.selector, value: f.token || '@text' };
+                });
+                return {
+                    selector: { css: rule.selector.trim(), value: '@href' },
+                    method: rule.method,
+                    filters: (rule.filters || []).slice(),
+                    attr: linkAttr,
+                };
+            });
+        }
+
+        const recipe = { template };
+        recipe.depth = Number(els.depth.value);
+        if (els.trigger.value) recipe.trigger = { triggerName: els.trigger.value };
+        const strategy = els.dedupStrategy.value;
+        if (strategy === 'fields') {
+            recipe.dedup = {
+                strategy: 'fields',
+                fields: els.dedupFields.value.split(',').map((s) => s.trim()).filter(Boolean),
+            };
+        } else {
+            recipe.dedup = { strategy: strategy };
+        }
+        if (els.incMode.value !== 'none') {
+            const inc = { mode: els.incMode.value };
+            if (els.incField.value.trim()) inc.field = els.incField.value.trim();
+            recipe.incremental = inc;
+        }
+
+        return { source: source, recipe: recipe };
+    }
+
+    function showFieldError(key, message) {
+        const el = document.querySelector('[data-sb-error="' + key + '"]');
+        if (el) {
+            el.textContent = message;
+            el.hidden = false;
+        }
+    }
+
+    function clearFieldErrors() {
+        document.querySelectorAll('[data-sb-error]').forEach((el) => {
+            el.textContent = '';
+            el.hidden = true;
+        });
+    }
+
+    function validate() {
+        clearFieldErrors();
+        const errors = [];
+        const mark = (key, message, focusEl) => {
+            showFieldError(key, message);
+            errors.push(focusEl);
+        };
+
+        const name = els.name.value.trim();
+        if (!name) mark('name', '名称不能为空。', els.name);
+        else if (name.length > 128) mark('name', '名称不能超过 128 字符。', els.name);
+
+        const entry = els.entryUrl.value.trim();
+        if (!entry) mark('entry_url', '入口 URL 不能为空。', els.entryUrl);
+        else if (entry.length > 768) mark('entry_url', '入口 URL 不能超过 768 字符。', els.entryUrl);
+        else if (!/^https?:\/\//i.test(entry)) mark('entry_url', '入口 URL 必须以 http:// 或 https:// 开头。', els.entryUrl);
+
+        if (els.note.value.length > 255) mark('note', '备注不能超过 255 字符。', els.note);
+
+        if (!els.archetype.value) mark('archetype', '请选择原型。', els.archetype);
+        if (!els.riskTier.value) mark('risk_tier', '请选择风险等级。', els.riskTier);
+
+        const ladder = collectLadder();
+        if (ladder.length < 1) mark('ladder', '至少勾选一级抓取阶梯。', els.ladderGroup.querySelector('input'));
+
+        if (!state.itemSelector) mark('item_selector', '列表选择器不能为空。', els.itemSelector);
+
+        const fields = collectFieldsFromDom();
+        if (fields.length < 1) {
+            mark('fields', '至少需要 1 个字段映射。', els.btnAddField);
+        } else if (fields.some((f) => !f.name || !f.selector)) {
+            mark('fields', '每个字段的名称与选择器均需填写。', els.fields.querySelector('.nws-sb-frow'));
+        }
+
+        if (state.preview.count <= 0) {
+            mark('preview', '真实预览命中 0 条，无法导入。请重新选择列表或调整字段。', els.itemSelector);
+        }
+
+        const depth = Number(els.depth.value);
+        if (!Number.isInteger(depth) || depth < 0) mark('depth', '子页深度必须是 ≥0 的整数。', els.depth);
+        else if (depth === 0 && validLinkRules().length > 0) mark('depth', 'depth=0 且存在链接规则时无法保存（服务端同款 400）。', els.depth);
+
+        if (els.incMode.value === 'list_watermark' && !els.incField.value.trim()) {
+            mark('incremental_field', 'list_watermark 模式需填写水位字段。', els.incField);
+        }
+
+        if (els.dedupStrategy.value === 'fields') {
+            const parts = els.dedupFields.value.split(',').map((s) => s.trim()).filter(Boolean);
+            if (!parts.length) mark('dedup_fields', '去重字段不能为空。', els.dedupFields);
+        }
+
+        const qps = Number(els.qps.value);
+        if (!Number.isFinite(qps) || qps < 0) mark('rate_qps', 'QPS 必须 ≥0。', els.qps);
+        const conc = Number(els.concurrency.value);
+        if (!Number.isInteger(conc) || conc < 1) mark('rate_concurrency', '并发数必须 ≥1。', els.concurrency);
+        const interval = Number(els.interval.value);
+        if (!Number.isInteger(interval) || interval < 0) mark('rate_interval', '最小间隔必须 ≥0。', els.interval);
+
+        [['retention_records', els.retentionRecords], ['retention_internal', els.retentionInternal], ['retention_published', els.retentionPublished]].forEach((pair) => {
+            const v = pair[1].value.trim();
+            if (v === '') return;
+            const n = Number(v);
+            if (!Number.isInteger(n) || n < 1 || n > 3650) mark(pair[0], pair[1].getAttribute('aria-label') + ' 需在 1–3650 之间。', pair[1]);
+        });
+
+        return { ok: errors.length === 0, errors: errors };
+    }
+
+    // ===== 导入 =====
+    async function ensureHostPermission(origin) {
+        const pattern = origin + '/*';
+        const has = await new Promise((resolve) => chrome.permissions.contains({ origins: [pattern] }, resolve));
+        if (has) return true;
+        return new Promise((resolve) => {
+            chrome.permissions.request({ origins: [pattern] }, (granted) => resolve(!!granted));
+        });
+    }
+
+    async function doImport() {
+        const check = validate();
+        if (!check.ok) {
+            const first = check.errors.find(Boolean);
+            if (first) {
+                first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (typeof first.focus === 'function') first.focus();
+            }
+            showToast('存在 ' + check.errors.length + ' 处错误，请检查表单。', 'danger');
+            return;
+        }
+
+        const payload = buildPayload();
+        const baseUrl = els.baseUrl.value.trim() || DEFAULT_BASE_URL;
+        let origin;
+        try {
+            origin = new URL(baseUrl).origin;
+        } catch (error) {
+            showToast('服务地址无效：' + baseUrl, 'danger');
+            return;
+        }
+
+        els.btnImport.disabled = true;
+        els.btnImport.textContent = '导入中…';
+
+        try {
+            const granted = await ensureHostPermission(origin);
+            if (!granted) {
+                showImportResult({ ok: false, error: '已拒绝访问 ' + origin + ' 的权限请求，无法导入。' });
+                return;
+            }
+
+            const res = await new Promise((resolve) => {
+                chrome.runtime.sendMessage(
+                    { action: 'hermesImportSource', payload: payload },
+                    (response) => {
+                        if (chrome.runtime.lastError) {
+                            resolve({ ok: false, error: chrome.runtime.lastError.message });
+                            return;
+                        }
+                        resolve(response || { ok: false, error: '无响应。' });
+                    }
+                );
+            });
+            showImportResult(res, payload);
+        } finally {
+            els.btnImport.disabled = false;
+            els.btnImport.textContent = '保存并导入';
+        }
+    }
+
+    function statusHint(status, body) {
+        if (status === 400) {
+            const fields = body && Array.isArray(body.fields) ? body.fields : [];
+            if (fields.length) {
+                return '字段校验错误（400）：\n' + fields.map((f) => (f.name || '?') + '：' + (f.message || '')).join('\n');
+            }
+            return '字段校验错误（400）。';
+        }
+        if (status === 401) return '未认证（401）：Token 缺失或不匹配，请检查服务端 HERMES_EXTENSION_TOKEN。';
+        if (status === 403) return '无权限（403）：需要 admin 角色。';
+        if (status === 409) return '名称冲突（409）：已存在同名源，请改名或使用更新接口。';
+        if (status === 500) return '服务端错误（500）。';
+        if (status === 503) return '服务不可用（503）：注册表后端不可达。';
+        return '请求失败（' + status + '）。';
+    }
+
+    function showImportResult(res, sentPayload) {
+        els.scroll.hidden = true;
+        els.result.hidden = false;
+        els.result.scrollTop = 0;
+
+        if (res && res.ok && res.status === 201) {
+            const body = res.body || {};
+            state.lastResult = body;
+            state.lastPayloadJson = JSON.stringify({ source: (sentPayload && sentPayload.source) || {}, recipe: (sentPayload && sentPayload.recipe) || {} }, null, 2);
+            els.resultHead.innerHTML =
+                '<span class="nws-sb-result-status" data-state="ok">201</span>' +
+                '<h2 class="nws-sb-result-title">导入成功</h2>';
+            const kv = [
+                ['source_id', body.source_id],
+                ['recipe_version', body.recipe_version],
+                ['job_id', body.job_id],
+                ['scheduled', body.scheduled ? '已排期' : '未排期（无调度器实例）'],
+            ];
+            els.resultBody.innerHTML =
+                '<dl class="nws-sb-result-fields">' + kv.map((p) =>
+                    '<div class="nws-sb-result-kv"><dt>' + esc(p[0]) + '</dt><dd>' + esc(p[1]) + '</dd></div>'
+                ).join('') + '</dl>' +
+                '<pre class="nws-sb-json" aria-label="本次提交的请求 JSON">' + esc(state.lastPayloadJson) + '</pre>';
+            els.resultContinue.hidden = false;
+            els.resultCopy.hidden = false;
+
+            // 仅真实导入成功后写本地记录
+            recordLocalImport(body);
+        } else {
+            const message = res && res.error ? res.error : (res && res.status ? statusHint(res.status, res.body) : '未知错误。');
+            state.lastResult = null;
+            els.resultHead.innerHTML =
+                '<span class="nws-sb-result-status" data-state="err">' + esc(res && res.status ? String(res.status) : 'ERR') + '</span>' +
+                '<h2 class="nws-sb-result-title">导入失败</h2>';
+            els.resultBody.innerHTML = '<p class="nws-sb-warn">' + esc(message) + '</p>';
+            els.resultContinue.hidden = true;
+            els.resultCopy.hidden = true;
+        }
+    }
+
+    function recordLocalImport(body) {
+        const entry = {
+            name: (body.source && body.source.name) || '',
+            source_id: body.source_id != null ? body.source_id : null,
+            job_id: body.job_id || '',
+            scheduled: !!body.scheduled,
+            imported_at: Date.now(),
+        };
+        chrome.storage.local.get('nws_imported_sources', (result) => {
+            const list = Array.isArray(result.nws_imported_sources) ? result.nws_imported_sources : [];
+            list.unshift(entry);
+            chrome.storage.local.set({ nws_imported_sources: list.slice(0, 20) });
+        });
+    }
+
+    function renderLocalImports() {
+        chrome.storage.local.get('nws_imported_sources', (result) => {
+            const list = Array.isArray(result.nws_imported_sources) ? result.nws_imported_sources : [];
+            els.localImports.hidden = list.length === 0;
+            els.localImportsList.innerHTML = list.map((e) =>
+                '<li><span class="nws-sb-li-name">' + esc(e.name) + '</span>' +
+                '<span class="nws-sb-li-meta">#' + esc(e.source_id) + ' · ' + esc(e.job_id) + (e.scheduled ? ' · 已排期' : '') + '</span></li>'
+            ).join('');
+        });
+    }
+
+    // ===== 视图切换 =====
+    function showView(name) {
+        const summary = name === 'summary';
+        els.tabSummary.setAttribute('aria-selected', String(summary));
+        els.tabBuilder.setAttribute('aria-selected', String(!summary));
+        els.viewSummary.hidden = !summary;
+        els.viewBuilder.hidden = summary;
+        const root = document.querySelector('.nws-panel');
+        if (root) root.dataset.nwsView = summary ? 'summary' : 'builder';
+        if (summary) {
+            // 切回摘要：不改动 footer.hidden，让 control-panel.js 的流状态自然生效。
+            // （builder 视图下 CSS display:none 已隐藏页脚，无需修改属性。）
+        } else {
+            // 进入 builder：CSS [data-nws-view="builder"] #panelFooter 已强制隐藏，
+            // 这里只记录进入前的状态供调试，不修改 footer.hidden。
+            els.footer.dataset.wasHidden = els.footer.hidden ? '1' : '0';
+            bindCurrentTab({ force: true });
+        }
+    }
+
+    // ===== 事件绑定 =====
+    function bindEvents() {
+        els.tabSummary.addEventListener('click', () => showView('summary'));
+        els.tabBuilder.addEventListener('click', () => showView('builder'));
+        [els.tabSummary, els.tabBuilder].forEach((tab) => {
+            tab.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                const target = e.key === 'ArrowLeft' ? els.tabSummary : els.tabBuilder;
+                target.focus();
+                showView(target === els.tabSummary ? 'summary' : 'builder');
+            });
+        });
+
+        // 页面卡：重新读取。子页模式下只刷新当前子页卡/URL（不覆盖源），否则重新绑定当前页
+        els.btnReload.addEventListener('click', () => {
+            if (state.childMode) refreshChildCard();
+            else bindCurrentTab({ force: true });
+        });
+        els.btnAnalyze.addEventListener('click', () => analyze(true));
+
+        // 页面切换提示（banner 内容由 renderPageSwitchBanner 重建，事件委托到容器）
+        $('sbPageSwitchBanner').addEventListener('click', (e) => {
+            const subBtn = e.target.closest('[data-role="sbassub"]');
+            const listBtn = e.target.closest('[data-role="sbsourcelist"]');
+            const bindBtn = e.target.closest('[data-role="sbbindnew"]');
+            if (subBtn) {
+                const sw = state.pageSwitch;
+                if (sw && sw.tabId) {
+                    enterChildMode({ id: sw.tabId, title: sw.title }, sw.url);
+                    bindCurrentTab({ force: true });
+                }
+                return;
+            }
+            if (listBtn) {
+                backToListPage();
+                return;
+            }
+            if (bindBtn) {
+                rebindAsNewSource(state.tab);
+            }
+        });
+
+        // 选择列表
+        els.itemSelector.addEventListener('input', () => {
+            state.itemSelector = els.itemSelector.value.trim();
+            // 手动确认 itemSelector 同样锁定源页（仅首次，避免重复）
+            if (state.itemSelector) lockSourcePage();
+            schedulePreview();
+        });
+        els.btnPickList.addEventListener('click', () => {
+            if (state.pending && state.pending.kind === 'list') stopPick();
+            else startPick('list');
+        });
+        els.candidatesList.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-role="use"]');
+            if (!btn) return;
+            const c = (state.analyze && state.analyze.candidates[Number(btn.dataset.idx)]);
+            if (!c) return;
+            state.itemSelector = c.itemSelector || '';
+            state.listSelector = c.listSelector || '';
+            els.itemSelector.value = state.itemSelector;
+            applyFieldSuggestions(c.fields);
+            // 候选「使用此列表」→ 源页锁定
+            lockSourcePage();
+            schedulePreview();
+        });
+
+        // 字段映射
+        els.btnAddField.addEventListener('click', () => {
+            state.fields.push({ name: '', selector: '', token: '@text' });
+            renderFields();
+            schedulePreview();
+            scheduleRequestPreview();
+        });
+        els.fields.addEventListener('click', (e) => {
+            const del = e.target.closest('[data-role="del"]');
+            if (del) {
+                const row = del.closest('.nws-sb-frow');
+                const name = row && row.dataset.name;
+                state.fields = state.fields.filter((f) => f.name !== name);
+                renderFields();
+                schedulePreview();
+                scheduleRequestPreview();
+                return;
+            }
+            const pick = e.target.closest('[data-role="pick"]');
+            if (pick) {
+                const row = pick.closest('.nws-sb-frow');
+                const name = row && row.querySelector('[data-role="name"]').value.trim();
+                if (!name) { showToast('请先填写字段名再点选。', 'warn'); return; }
+                startPick('field', name);
+            }
+        });
+        els.fields.addEventListener('input', (e) => {
+            if (e.target.matches('[data-role="name"], [data-role="selector"]')) { schedulePreview(); scheduleRequestPreview(); }
+        });
+        els.fields.addEventListener('change', (e) => {
+            if (e.target.matches('[data-role="token"]')) { schedulePreview(); scheduleRequestPreview(); }
+        });
+
+        // tags 字段映射
+        els.tagFieldName.addEventListener('change', () => {
+            const name = els.tagFieldName.value.trim();
+            if (!name) { state.tagField = null; return; }
+            state.tagField = { name: name, selector: state.tagField ? state.tagField.selector : '', token: '@text' };
+            renderTagField();
+        });
+        els.tagFieldSelector.addEventListener('input', () => {
+            if (state.tagField) { state.tagField.selector = els.tagFieldSelector.value.trim(); schedulePreview(); }
+        });
+
+        // 过滤规则
+        els.commonFilterGroup.addEventListener('change', (e) => {
+            const cb = e.target.closest('input[data-filter-key]');
+            if (!cb) return;
+            state.commonFilters[cb.dataset.filterKey] = cb.checked;
+            schedulePreview();
+        });
+        els.customFilterInput.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const v = els.customFilterInput.value.trim();
+            if (!v) return;
+            if (state.filters.custom.indexOf(v) === -1) state.filters.custom.push(v);
+            els.customFilterInput.value = '';
+            renderFilterChips();
+            schedulePreview();
+            scheduleRequestPreview();
+        });
+        els.btnPickFilter.addEventListener('click', () => startPick('filter'));
+
+        // 本地标签
+        els.btnLocalTagAdd.addEventListener('click', () => {
+            addLocalTag(els.localTagInput.value);
+            els.localTagInput.value = '';
+        });
+        els.localTagInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
+                e.preventDefault();
+                addLocalTag(els.localTagInput.value);
+                els.localTagInput.value = '';
+            }
+        });
+
+        // 链接 / 子页（多条规则；「添加链接规则」始终可用，追加空规则，不弹 toast。
+        // 默认 selector 留空：多条规则通常指向不同链接，预填 link 字段会产生重复有效规则；
+        // 进入子页模式时自动创建的首条规则才用 link 字段选择器兜底。）
+        els.btnAddLink.addEventListener('click', () => {
+            state.linkRules.push(makeLinkRule('', ''));
+            state.activeLinkIndex = state.linkRules.length - 1;
+            renderLinks();
+            scheduleRequestPreview();
+        });
+        els.links.addEventListener('click', (e) => {
+            const card = e.target.closest('.nws-sb-lrow');
+            if (!card) return;
+            const idx = Number(card.dataset.ruleIdx);
+            const rule = state.linkRules[idx];
+            if (!rule) return;
+            if (e.target.closest('[data-role="setactive"]')) {
+                state.activeLinkIndex = idx;
+                renderLinksActive();
+                scheduleRequestPreview();
+                return;
+            }
+            if (e.target.closest('[data-role="picklink"]')) {
+                state.activeLinkIndex = idx;
+                startPick('link', '', null, idx);
+                return;
+            }
+            if (e.target.closest('[data-role="opensample"]')) {
+                // 打开该规则样例子页：新 tab 即子页，active 切到该规则并进入子页模式
+                if (!rule.sampleHref) { showToast('尚无样例 href，请先点选链接。', 'warn'); return; }
+                state.activeLinkIndex = idx;
+                chrome.tabs.create({ url: rule.sampleHref }, (tab) => {
+                    state.listTabId = state.tab ? state.tab.id : null;
+                    if (tab) {
+                        state.childTabId = tab.id;
+                        enterChildMode(tab, rule.sampleHref);
+                    }
+                });
+                return;
+            }
+            if (e.target.closest('[data-role="dellink"]')) {
+                state.linkRules.splice(idx, 1);
+                // active 回退：删的是 active 之前的规则则前移；active 被删且仍有规则则指向新的同下标或末条
+                if (state.activeLinkIndex === idx) {
+                    state.activeLinkIndex = state.linkRules.length ? Math.min(idx, state.linkRules.length - 1) : -1;
+                } else if (idx < state.activeLinkIndex) {
+                    state.activeLinkIndex -= 1;
+                }
+                renderLinks();
+                schedulePreview();
+                scheduleRequestPreview();
+                return;
+            }
+            if (e.target.closest('[data-role="pickchild"]')) {
+                // 子页字段点选：名称来自该规则卡输入框；点击即把该规则置为 active；必须在子页 tab
+                const childwrap = card.querySelector('[data-role="childwrap"]');
+                const nameInput = childwrap ? childwrap.querySelector('[data-role="newchildname"]') : null;
+                const name = nameInput ? nameInput.value.trim() : '';
+                if (!name) { showToast('请先填写子页字段名。', 'warn'); return; }
+                if (state.childTabId == null || !state.tab || state.tab.id !== state.childTabId) {
+                    showToast('请先切换到样例子页。', 'warn');
+                    return;
+                }
+                state.activeLinkIndex = idx;
+                renderLinksActive();
+                startPick('childField', name, state.childTabId, idx);
+                return;
+            }
+            if (e.target.closest('[data-role="backlist"]')) {
+                // 返回列表页：统一走 backToListPage（激活源 tab + goBack/update 兜底 + 恢复 preview）
+                backToListPage();
+                return;
+            }
+            const delchild = e.target.closest('[data-role="delchild"]');
+            if (delchild) {
+                const frow = delchild.closest('.nws-sb-frow');
+                const fi = frow ? Number(frow.dataset.idx) : -1;
+                if (fi >= 0 && rule.childFields) {
+                    rule.childFields.splice(fi, 1);
+                    renderRuleFields(idx);
+                    scheduleRequestPreview();
+                }
+            }
+        });
+        // 链接规则容器任何编辑（selector/method/子页字段）→ 重调度子页预览（debounce 内自行判空清空）
+        els.links.addEventListener('input', scheduleDetailPreview);
+        els.links.addEventListener('change', scheduleDetailPreview);
+
+        // 刷新子页预览按钮：立即重发（先清掉待触发的 debounce，避免重复 testCrawl）
+        if (els.btnDetailPreview) {
+            els.btnDetailPreview.addEventListener('click', () => {
+                clearTimeout(debounceTimers['detailPreview']);
+                runDetailPreview();
+            });
+        }
+        // 规则 selector/method 编辑
+        els.links.addEventListener('change', (e) => {
+            const card = e.target.closest('.nws-sb-lrow');
+            if (!card) return;
+            const rule = state.linkRules[Number(card.dataset.ruleIdx)];
+            if (!rule) return;
+            if (e.target.matches('[data-role="selector"]')) rule.selector = e.target.value.trim();
+            if (e.target.matches('[data-role="method"]')) rule.method = e.target.value;
+            scheduleRequestPreview();
+        });
+        // 子页字段编辑：定位所属规则卡（data-rule-idx）+ 字段行（data-idx），写回该规则 childFields
+        els.links.addEventListener('input', (e) => {
+            const frow = e.target.closest('.nws-sb-frow[data-idx]');
+            if (!frow || !els.links.contains(frow)) return;
+            const card = frow.closest('.nws-sb-lrow');
+            const rule = card && state.linkRules[Number(card.dataset.ruleIdx)];
+            const fi = Number(frow.dataset.idx);
+            if (!rule || !rule.childFields[fi]) return;
+            if (e.target.matches('[data-role="cname"]')) rule.childFields[fi].name = e.target.value.trim();
+            if (e.target.matches('[data-role="csel"]')) rule.childFields[fi].selector = e.target.value.trim();
+            scheduleRequestPreview();
+        });
+        els.links.addEventListener('change', (e) => {
+            const frow = e.target.closest('.nws-sb-frow[data-idx]');
+            if (!frow || !els.links.contains(frow)) return;
+            const card = frow.closest('.nws-sb-lrow');
+            const rule = card && state.linkRules[Number(card.dataset.ruleIdx)];
+            const fi = Number(frow.dataset.idx);
+            if (!rule || !rule.childFields[fi]) return;
+            if (e.target.matches('[data-role="cname"]')) rule.childFields[fi].name = e.target.value.trim();
+            if (e.target.matches('[data-role="ctoken"]')) rule.childFields[fi].token = e.target.value;
+            if (e.target.matches('[data-role="csel"]')) rule.childFields[fi].selector = e.target.value.trim();
+            scheduleRequestPreview();
+        });
+
+        // 源设置
+        els.name.addEventListener('input', () => { els.name.dataset.touched = '1'; scheduleRequestPreview(); });
+        els.note.addEventListener('input', () => {
+            els.noteCount.textContent = els.note.value.length + ' / 255';
+            scheduleRequestPreview();
+        });
+        els.dedupStrategy.addEventListener('change', refreshConditional);
+        els.incMode.addEventListener('change', refreshConditional);
+        els.trigger.addEventListener('change', syncTriggerWarn);
+        // 其余源设置/调度/限流/保留控件变化 → 刷新规则表
+        [els.entryUrl, els.archetype, els.riskTier, els.kind, els.enabled,
+         els.depth, els.qps, els.concurrency, els.interval, els.backoff,
+         els.robots, els.tos, els.retentionRecords, els.retentionInternal,
+         els.retentionPublished, els.dedupFields, els.incField].forEach((el) => {
+            el.addEventListener('input', scheduleRequestPreview);
+            el.addEventListener('change', scheduleRequestPreview);
+        });
+        els.ladderGroup.addEventListener('change', scheduleRequestPreview);
+        // 子页深度变化 → 重调度子页预览（depth=0 时 runDetailPreview 自行清空，不发请求）
+        els.depth.addEventListener('input', scheduleDetailPreview);
+        els.depth.addEventListener('change', scheduleDetailPreview);
+
+        // 规则与请求预览：折叠 + 复制
+        els.rpToggle.addEventListener('click', () => setRpOpen(!state.rpOpen));
+        els.rpCopy.addEventListener('click', () => {
+            const text = els.rpJson.textContent;
+            if (!text) return;
+            copyText(text);
+        });
+
+        // 连接
+        els.btnSaveConn.addEventListener('click', () => {
+            chrome.storage.local.set({
+                hermesBaseUrl: els.baseUrl.value.trim() || DEFAULT_BASE_URL,
+                hermesToken: els.token.value,
+            }, () => showToast('连接信息已保存。', 'ok'));
+        });
+        els.btnImport.addEventListener('click', doImport);
+
+        // 结果面板
+        els.resultContinue.addEventListener('click', () => {
+            els.result.hidden = true;
+            els.scroll.hidden = false;
+            state.preview = { count: 0, records: [], error: '' };
+            renderPreview();
+        });
+        els.resultCopy.addEventListener('click', () => {
+            if (!state.lastPayloadJson) return;
+            copyText(state.lastPayloadJson);
+        });
+
+        // 点选结果（content → 侧边栏 runtime 消息）
+        chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+            // 热路径：面板已打开时，popup/工具条/background 广播切到「添加源」视图
+            if (message && message.type === 'nwsOpenSourceBuilder') {
+                showView('builder');
+                return;
+            }
+            if (!message || message.type !== 'nwsSourcePickResult') return;
+            handlePickResult(message);
+            sendResponse({ received: true });
+        });
+
+        // 标签页切换/更新 → 200ms debounce 重新绑定
+        chrome.tabs.onActivated.addListener(() => debounce('tab', () => bindCurrentTab({ force: true }), 200));
+        chrome.tabs.onUpdated.addListener(() => debounce('tab', () => bindCurrentTab({ force: true }), 200));
+    }
+
+    function refreshConditional() {
+        els.dedupFieldsWrap.hidden = els.dedupStrategy.value !== 'fields';
+        scheduleRequestPreview();
+    }
+
+    function syncTriggerWarn() {
+        els.triggerWarn.hidden = els.trigger.value !== '';
+        scheduleRequestPreview();
+    }
+
+    function renderTagField() {
+        els.tagFieldWrap.hidden = !els.tagFieldName.value.trim();
+        if (state.tagField) els.tagFieldSelector.value = state.tagField.selector;
+        scheduleRequestPreview();
+    }
+
+    // ===== 初始化 =====
+    function cacheElements() {
+        els.tabSummary = $('tabViewSummary');
+        els.tabBuilder = $('tabViewCrawler');
+        els.viewSummary = $('panelViewSummary');
+        els.viewBuilder = $('panelViewCrawler');
+        els.footer = $('panelFooter');
+        els.scroll = $('sbScroll');
+
+        els.pageCard = $('sbPageCard');
+        els.pageCardStatus = $('sbPageCardStatus');
+        els.pageCardBody = $('sbPageCardBody');
+        els.pageCardEmpty = $('sbPageCardEmpty');
+        els.pageFavicon = $('sbPageFavicon');
+        els.pageTitle = $('sbPageTitle');
+        els.pageUrl = $('sbPageUrl');
+        els.pagePath = $('sbPagePath');
+        els.pageHost = $('sbPageHost');
+        els.btnReload = $('sbBtnReload');
+        els.btnAnalyze = $('sbBtnAnalyze');
+        els.pickHint = $('sbPickHint');
+
+        els.candidates = $('sbCandidates');
+        els.candidatesList = $('sbCandidatesList');
+        els.candidatesEmpty = $('sbCandidatesEmpty');
+
+        els.itemSelector = $('sbItemSelector');
+        els.btnPickList = $('sbBtnPickList');
+
+        els.tagChips = $('sbTagChips');
+        els.tagChipsEmpty = $('sbTagChipsEmpty');
+        els.tagFieldName = $('sbTagFieldName');
+        els.tagFieldSelector = $('sbTagFieldSelector');
+        els.tagFieldWrap = $('sbTagFieldWrap');
+
+        els.commonFilterGroup = $('sbCommonFilters');
+        els.customFilterInput = $('sbCustomFilter');
+        els.filterPick = $('sbFilterPick');
+        els.btnPickFilter = $('sbBtnPickFilter');
+
+        els.fields = $('sbFields');
+        els.btnAddField = $('sbBtnAddField');
+
+        els.previewCount = $('sbPreviewCount');
+        els.previewError = $('sbPreviewError');
+        els.previewTableWrap = $('sbPreviewTableWrap');
+        els.previewTable = $('sbPreviewTable');
+        els.previewEmpty = $('sbPreviewEmpty');
+
+        els.detailPreviewWrap = $('sbDetailPreviewWrap');
+        els.detailPreviewCount = $('sbDetailPreviewCount');
+        els.detailPreviewList = $('sbDetailPreviewList');
+        els.btnDetailPreview = $('sbBtnDetailPreview');
+
+        els.links = $('sbLinks');
+        els.btnAddLink = $('sbBtnAddLink');
+
+        els.localTags = $('sbLocalTags');
+        els.localTagInput = $('sbLocalTagInput');
+        els.btnLocalTagAdd = $('sbBtnLocalTagAdd');
+
+        els.name = $('sbName');
+        els.note = $('sbNote');
+        els.noteCount = $('sbNoteCount');
+        els.archetype = $('sbArchetype');
+        els.riskTier = $('sbRiskTier');
+        els.kind = $('sbKind');
+        els.enabled = $('sbEnabled');
+        els.entryUrl = $('sbEntryUrl');
+        els.ladderGroup = $('sbLadder');
+
+        els.depth = $('sbDepth');
+        els.trigger = $('sbTrigger');
+        els.triggerWarn = $('sbTriggerWarn');
+        els.qps = $('sbQps');
+        els.concurrency = $('sbConcurrency');
+        els.interval = $('sbInterval');
+        els.backoff = $('sbBackoff');
+        els.robots = $('sbRobots');
+        els.tos = $('sbTos');
+        els.retentionRecords = $('sbRetentionRecords');
+        els.retentionInternal = $('sbRetentionInternal');
+        els.retentionPublished = $('sbRetentionPublished');
+        els.dedupStrategy = $('sbDedupStrategy');
+        els.dedupFieldsWrap = $('sbDedupFieldsWrap');
+        els.dedupFields = $('sbDedupFields');
+        els.incMode = $('sbIncMode');
+        els.incField = $('sbIncField');
+
+        els.baseUrl = $('sbBaseUrl');
+        els.token = $('sbToken');
+        els.btnSaveConn = $('sbBtnSaveConn');
+        els.btnImport = $('sbBtnImport');
+
+        els.result = $('sbResult');
+        els.resultHead = $('sbResultHead');
+        els.resultBody = $('sbResultBody');
+        els.resultContinue = $('sbResultContinue');
+        els.resultCopy = $('sbResultCopy');
+
+        els.localImports = $('sbLocalImports');
+        els.localImportsList = $('sbLocalImportsList');
+
+        els.rpChecklist = $('sbRpChecklist');
+        els.rpJson = $('sbRpJson');
+        els.rpBody = $('sbRpBody');
+        els.rpToggle = $('sbRpToggle');
+        els.rpCopy = $('sbRpCopy');
+    }
+
+    function fillTriggerOptions() {
+        TRIGGERS.forEach((t) => {
+            const opt = document.createElement('option');
+            opt.value = t.value;
+            opt.textContent = t.label;
+            els.trigger.appendChild(opt);
+        });
+    }
+
+    function fillCommonFilters() {
+        COMMON_FILTERS.forEach((f) => {
+            const label = document.createElement('label');
+            label.className = 'nws-sb-filter-item';
+            const cb = document.createElement('input');
+            cb.type = 'checkbox';
+            cb.dataset.filterKey = f.key;
+            const span = document.createElement('span');
+            span.textContent = f.css;
+            label.appendChild(cb);
+            label.appendChild(span);
+            els.commonFilterGroup.appendChild(label);
+        });
+    }
+
+    function init() {
+        cacheElements();
+        if (!els.tabBuilder || !els.viewBuilder) return;
+        fillTriggerOptions();
+        fillCommonFilters();
+        bindEvents();
+        refreshConditional();
+        syncTriggerWarn();
+        renderPreview();
+        renderLocalImports();
+        renderRequestPreview();
+        setRpOpen(state.rpOpen);
+
+        // 恢复已保存的连接信息
+        chrome.storage.local.get(['hermesBaseUrl', 'hermesToken'], (result) => {
+            els.baseUrl.value = result.hermesBaseUrl || DEFAULT_BASE_URL;
+            els.token.value = result.hermesToken || '';
+        });
+
+        showView('summary');
+
+        // 冷启动路径：popup/工具条通过 pending 标记请求「添加源」视图
+        chrome.storage.local.get('nwsPendingPanelView', (result) => {
+            if (result && result.nwsPendingPanelView === 'builder') {
+                showView('builder');
+                chrome.storage.local.remove('nwsPendingPanelView');
+            }
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', init);
+    } else {
+        init();
+    }
+
+    // ===== SourceBuilderBridge =====
+    // 供 js/app/panel/source-ai.js 调用的最小表单 API。
+    // 只暴露此 window 属性，不新增裸全局；不读取 sbBaseUrl/sbToken/hermesToken。
+
+    // 读取当前表单 DOM 快照（纯对象）。元素缺失时回退空值，不抛错。
+    function getDraft() {
+        const draft = {
+            name: els.name ? els.name.value : '',
+            entryUrl: els.entryUrl ? els.entryUrl.value : '',
+            itemSelector: els.itemSelector ? els.itemSelector.value : state.itemSelector || '',
+            fields: [],
+            filters: [],
+            depth: els.depth ? (Number(els.depth.value) || 0) : 0,
+            trigger: els.trigger ? els.trigger.value : '',
+            kind: els.kind ? els.kind.value : '',
+            archetype: els.archetype ? els.archetype.value : '',
+        };
+        if (els.fields) {
+            draft.fields = Array.from(els.fields.querySelectorAll('.nws-sb-frow')).map((row) => ({
+                key: row.querySelector('[data-role="name"]').value.trim(),
+                css: row.querySelector('[data-role="selector"]').value.trim(),
+                value: row.querySelector('[data-role="token"]').value,
+            }));
+        }
+        // 过滤规则 = 预置勾选 + 自定义 + 点选（取现有 UI 实际值）
+        COMMON_FILTERS.forEach((f) => { if (state.commonFilters[f.key]) draft.filters.push(f.css); });
+        state.filters.custom.forEach((c) => { if (c) draft.filters.push(c); });
+        state.filters.pick.forEach((p) => { if (p) draft.filters.push(p); });
+        // 子页面抓取链接规则（AI 回填/快照恢复用；不读取 sbBaseUrl/sbToken/hermesToken）
+        draft.links = state.linkRules.map((r) => ({
+            selector: r.selector,
+            method: r.method,
+            filters: Array.isArray(r.filters) ? r.filters.slice() : [],
+            child_fields: (r.childFields || []).reduce((acc, f) => {
+                if (f && f.name) acc[f.name] = { css: f.selector || '', value: f.token || '@text' };
+                return acc;
+            }, {}),
+        }));
+        return draft;
+    }
+
+    // 在 select 中按 option value 或显示文本匹配，返回 option value；未命中返回 null。
+    function matchOptionValue(select, raw) {
+        const target = String(raw == null ? '' : raw).trim();
+        if (!target) return null;
+        const options = Array.from(select.options);
+        const byValue = options.find((o) => o.value === target);
+        if (byValue) return byValue.value;
+        const byText = options.find((o) => o.textContent.trim() === target || o.textContent.trim().indexOf(target) === 0);
+        return byText ? byText.value : null;
+    }
+
+    // 应用 AI 建议子集。只增不减：不删除用户已有字段/过滤；不触发校验/提交/预览。
+    function applyAiSuggestions(s) {
+        const applied = [];
+        const skipped = [];
+        const skip = (key, reason) => skipped.push({ key: key, reason: reason });
+        const src = (s && typeof s === 'object') ? s : {};
+
+        // item_selector：写 sbItemSelector，dispatch input + change
+        if (src.item_selector != null) {
+            const v = String(src.item_selector);
+            if (els.itemSelector && v) {
+                els.itemSelector.value = v;
+                els.itemSelector.dispatchEvent(new Event('input', { bubbles: true }));
+                els.itemSelector.dispatchEvent(new Event('change', { bubbles: true }));
+                applied.push('item_selector');
+            } else {
+                skip('item_selector', 'empty value');
+            }
+        }
+
+        // fields：按 key 合并；同名行更新 css/value，不存在则新增；不删除已有字段。
+        // 注意：字段行名可能被用户直接改过而未同步 state.fields（DOM 为准），先 collectFieldsFromDom 同步再合并，避免 renderFields 丢用户编辑或产生重复行。
+        if (src.fields && typeof src.fields === 'object') {
+            state.fields = collectFieldsFromDom();
+            Object.keys(src.fields).forEach((key) => {
+                const spec = src.fields[key] || {};
+                const css = String(spec.css == null ? '' : spec.css).trim();
+                const token = String(spec.value == null ? '' : spec.value); // value 原样写入（AI 侧已校验 token）
+                const existing = state.fields.find((f) => f.name === key);
+                if (existing) {
+                    existing.selector = css;
+                    existing.token = token;
+                } else {
+                    state.fields.push({ name: key, selector: css, token: token });
+                }
+                applied.push('fields.' + key);
+            });
+            renderFields(); // 复用现有行创建函数（fieldRowHtml）重建，不派发 input 事件（避免触发试抽预览）
+        }
+
+        // name：仅当当前 sbName 为空时写入
+        if (src.name != null && els.name) {
+            const v = String(src.name).slice(0, 128);
+            if (!els.name.value.trim() && v) {
+                els.name.value = v;
+                applied.push('name');
+            } else if (v) {
+                skip('name', 'name not empty');
+            }
+        }
+
+        // kind / archetype / trigger：目标值须命中 option value 或显示文本。
+        // 直接写 value 并调用既有处理器同步关联 UI（syncTriggerWarn），不派发会触发试抽的事件。
+        [['kind', els.kind], ['archetype', els.archetype], ['trigger', els.trigger]].forEach((pair) => {
+            const key = pair[0];
+            const select = pair[1];
+            if (src[key] == null) return;
+            if (!select) { skip(key, 'select missing'); return; }
+            const value = matchOptionValue(select, src[key]);
+            if (value == null) { skip(key, 'no matching option'); return; }
+            select.value = value;
+            applied.push(key);
+        });
+        syncTriggerWarn();
+
+        // depth：整数，clamp 0-2
+        if (src.depth != null) {
+            if (!els.depth) { skip('depth', 'input missing'); }
+            else {
+                let n = Number(src.depth);
+                if (!Number.isFinite(n)) { skip('depth', 'not a number'); }
+                else {
+                    n = Math.max(0, Math.min(2, Math.round(n)));
+                    els.depth.value = String(n);
+                    applied.push('depth');
+                }
+            }
+        }
+
+        // links（子页面抓取链接规则）：仅追加，不删用户已有规则；按 selector 去重。
+        // 只刷新 UI（renderLinks + 请求预览），不提交、不发试抽请求。
+        if (Array.isArray(src.links)) {
+            let added = false;
+            src.links.forEach((raw) => {
+                const spec = (raw && typeof raw === 'object') ? raw : {};
+                const selector = String(spec.selector == null ? '' : spec.selector).trim();
+                if (!selector) { skip('links', 'empty selector'); return; }
+                if (state.linkRules.some((r) => r && r.selector && r.selector.trim() === selector)) {
+                    skip('links.' + selector, 'selector already exists');
+                    return;
+                }
+                const method = spec.method === 'browser' ? 'browser' : 'requests';
+                const rule = makeLinkRule(selector, aiSampleHref());
+                rule.method = method;
+                // child_fields：{name:{css,value}} → childFields[{name,selector,token,sample}]；空 css 过滤，token 原样
+                if (spec.child_fields && typeof spec.child_fields === 'object') {
+                    Object.keys(spec.child_fields).forEach((name) => {
+                        const cf = spec.child_fields[name] || {};
+                        const css = String(cf.css == null ? '' : cf.css).trim();
+                        if (!name || !css) return;
+                        rule.childFields.push({ name: String(name), selector: css, token: String(cf.value == null ? '@text' : cf.value), sample: '' });
+                    });
+                }
+                // filters：字符串数组，去重
+                if (Array.isArray(spec.filters)) {
+                    spec.filters.forEach((f) => {
+                        const css = String(f == null ? '' : f).trim();
+                        if (css && rule.filters.indexOf(css) === -1) rule.filters.push(css);
+                    });
+                }
+                state.linkRules.push(rule);
+                added = true;
+                applied.push('links.' + selector);
+            });
+            if (added) {
+                // depth=0 与链接规则冲突（validate 会拦）：自动抬到 1
+                if (els.depth && (Number(els.depth.value) || 0) < 1) {
+                    els.depth.value = '1';
+                    applied.push('depth');
+                }
+            }
+            if (added) {
+                renderLinks();
+                scheduleRequestPreview();
+            }
+        }
+
+        // filters：复用现有过滤规则 UI（预置 checkbox + 自定义）；只增不减。
+        // 直接写 state.commonFilters / state.filters.custom 并勾选 checkbox，不派发 change（避免触发试抽预览）。
+        if (Array.isArray(src.filters)) {
+            src.filters.forEach((raw) => {
+                const css = String(raw == null ? '' : raw).trim();
+                if (!css) { skip('filters', 'empty filter'); return; }
+                // 匹配预置：checkbox key 或对应 css
+                const preset = COMMON_FILTERS.find((f) => f.key === css || f.css === css);
+                if (preset) {
+                    if (!state.commonFilters[preset.key]) {
+                        state.commonFilters[preset.key] = true;
+                        const cb = els.commonFilterGroup && els.commonFilterGroup.querySelector('input[data-filter-key="' + preset.key + '"]');
+                        if (cb) cb.checked = true;
+                    }
+                    applied.push('filters.' + css);
+                    return;
+                }
+                // 自定义：去重后追加（只增不减）
+                if (state.filters.custom.indexOf(css) === -1) state.filters.custom.push(css);
+                applied.push('filters.' + css);
+            });
+            renderFilterChips();
+        }
+
+        return { applied: applied, skipped: skipped };
+    }
+
+    // AI 回填链接规则的样例 href：优先预览第一条记录 link，其次字段 link 样例（rpSampleFor），没有就空串。
+    function aiSampleHref() {
+        const rec = state.preview && state.preview.records && state.preview.records[0];
+        if (rec && rec.link) return String(rec.link);
+        return rpSampleFor('link') || '';
+    }
+
+    // 快照：getDraft() 的深拷贝
+    function snapshot() {
+        return JSON.parse(JSON.stringify(getDraft()));
+    }
+
+    // 用快照恢复表单。清空并重建动态字段行；filters 已有预置项 setChecked，自定义项写回。
+    // 不提交、不校验。
+    function restore(snap) {
+        if (!snap || typeof snap !== 'object') return;
+        const d = snap;
+
+        if (els.name) els.name.value = d.name != null ? String(d.name) : '';
+        if (els.entryUrl) els.entryUrl.value = d.entryUrl != null ? String(d.entryUrl) : '';
+        if (els.itemSelector) {
+            els.itemSelector.value = d.itemSelector != null ? String(d.itemSelector) : '';
+            state.itemSelector = els.itemSelector.value.trim();
+        }
+
+        // 动态字段行：清空重建（用现有行创建函数 fieldRowHtml + renderFields）
+        state.fields = Array.isArray(d.fields)
+            ? d.fields.map((f) => ({
+                name: String((f && f.key) || ''),
+                selector: String((f && f.css) || ''),
+                token: String((f && f.value) || '@text'),
+            }))
+            : [];
+        renderFields();
+
+        // filters：先清空，再按快照恢复。
+        // 直接写 state + setChecked，不派发 change（避免触发试抽预览）。
+        state.commonFilters = {};
+        state.filters.custom = [];
+        state.filters.pick = [];
+        if (Array.isArray(d.filters)) {
+            d.filters.forEach((raw) => {
+                const css = String(raw == null ? '' : raw).trim();
+                if (!css) return;
+                const preset = COMMON_FILTERS.find((f) => f.key === css || f.css === css);
+                if (preset) {
+                    state.commonFilters[preset.key] = true;
+                } else if (state.filters.custom.indexOf(css) === -1) {
+                    state.filters.custom.push(css);
+                }
+            });
+        }
+        if (els.commonFilterGroup) {
+            els.commonFilterGroup.querySelectorAll('input[data-filter-key]').forEach((cb) => {
+                cb.checked = !!state.commonFilters[cb.dataset.filterKey];
+            });
+        }
+        renderFilterChips();
+
+        // 链接规则：清空重建（makeLinkRule + method/filters/childFields），快照缺失时置空数组。
+        // 只渲染 UI，不提交、不发试抽请求（末尾 scheduleRequestPreview 仅刷新请求预览区）。
+        state.linkRules = Array.isArray(d.links)
+            ? d.links.map((raw) => {
+                const spec = (raw && typeof raw === 'object') ? raw : {};
+                const rule = makeLinkRule(String(spec.selector == null ? '' : spec.selector), '');
+                rule.method = spec.method === 'browser' ? 'browser' : 'requests';
+                if (Array.isArray(spec.filters)) {
+                    spec.filters.forEach((f) => {
+                        const css = String(f == null ? '' : f).trim();
+                        if (css && rule.filters.indexOf(css) === -1) rule.filters.push(css);
+                    });
+                }
+                if (spec.child_fields && typeof spec.child_fields === 'object') {
+                    Object.keys(spec.child_fields).forEach((name) => {
+                        const cf = spec.child_fields[name] || {};
+                        const css = String(cf.css == null ? '' : cf.css);
+                        rule.childFields.push({ name: String(name), selector: css, token: String(cf.value == null ? '@text' : cf.value), sample: '' });
+                    });
+                }
+                return rule;
+            })
+            : [];
+        state.activeLinkIndex = state.linkRules.length ? 0 : -1;
+        renderLinks();
+
+        // depth / trigger / kind / archetype
+        if (els.depth) els.depth.value = d.depth != null ? String(d.depth) : '1';
+        // 总是设置 select.value：空串（含快照缺失）回到未选择，不保留旧值。
+        [['trigger', els.trigger, d.trigger], ['kind', els.kind, d.kind], ['archetype', els.archetype, d.archetype]].forEach((pair) => {
+            const select = pair[1];
+            const val = pair[2];
+            if (!select) return;
+            const value = matchOptionValue(select, val);
+            select.value = value != null ? value : '';
+        });
+        syncTriggerWarn();
+
+        // 通知规则/请求预览刷新（只刷新本地预览区，不发试抽请求；不校验、不提交）
+        scheduleRequestPreview();
+    }
+
+    // 收集 AI 上下文：复用 sendToContent（chrome.tabs.sendMessage + 当前绑定 tabId）。
+    function collectAiContext(opts) {
+        return sendToContent({
+            command: 'aiContext',
+            opts: {
+                sendSamples: !!(opts && opts.sendSamples),
+                maxCandidates: (opts && opts.maxCandidates) || 5,
+                currentItemSelector: (state.itemSelector || '').trim(),
+            },
+        }).then((res) => {
+            if (res && res.ok) return { ok: true, data: res.data };
+            return { ok: false, error: (res && res.error) || 'collectAiContext failed' };
+        }).catch((error) => ({
+            ok: false,
+            error: { code: 'E_CONTEXT', message: String((error && error.message) || error) },
+        }));
+    }
+
+    // 抓取测试：用当前表单配置向 content script 发 testCrawl 命令（只读，不提交）。
+    // attr 形状与 runPreview 一致（{selector, token}）；links 取 getDraft().links（selector 非空）。
+    function testCrawl(opts) {
+        const draft = getDraft();
+        const links = (draft.links || []).filter((r) => r && r.selector);
+        const attr = {};
+        draft.fields.forEach((f) => {
+            if (!f.key || !f.css) return;
+            attr[f.key] = { selector: f.css, token: f.value };
+        });
+        return sendToContent({
+            command: 'testCrawl',
+            itemSelector: draft.itemSelector,
+            attr: attr,
+            filters: draft.filters,
+            links: links,
+            depth: draft.depth,
+            limit: (opts && opts.limit) || 3,
+        }).then((res) => {
+            if (res && res.ok) return { ok: true, data: res.data };
+            return { ok: false, error: (res && res.error) || 'testCrawl failed' };
+        }).catch((error) => ({
+            ok: false,
+            error: { code: 'E_TEST', message: String((error && error.message) || error) },
+        }));
+    }
+
+    window.SourceBuilderBridge = {
+        getDraft: getDraft,
+        applyAiSuggestions: applyAiSuggestions,
+        snapshot: snapshot,
+        restore: restore,
+        collectAiContext: collectAiContext,
+        testCrawl: testCrawl,
+    };
+})();

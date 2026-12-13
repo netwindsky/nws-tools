@@ -58,11 +58,11 @@ const ConfigManager = window.ConfigManager || {
 // 创建下载按钮
 let downloadbtn = document.createElement("div");
 downloadbtn.className = "nws-site-download-button nws-civitai-download-container";
-downloadbtn.innerHTML = "<button>下载json</button>";
+downloadbtn.innerHTML = `<button>${window.I18nService?.t('site_download_json', null, '下载 JSON') || '下载 JSON'}</button>`;
 downloadbtn.onclick = async function () {
     const config = await ConfigManager.getConfig('toggleSettings');
     if (!config.imageDownloader) {
-        alert('请在插件设置中启用图片下载功能');
+        alert(window.I18nService?.t('site_enable_image_download', null, '请在插件设置中启用图片下载功能') || '请在插件设置中启用图片下载功能');
         return;
     }
     getModelInfo()

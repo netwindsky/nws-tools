@@ -1,6 +1,8 @@
 /**
  * 图片下载模块样式
  * 从ImageDownloaderModule.js中分离出来的样式定义
+ * 颜色/字体/圆角/阴影取自 manifest 先行加载的 css/tokens.css。
+ * !important 仅用于宿主页面隔离（根容器与按钮定位）。
  */
 
 /* 图片覆盖层 - 绝对定位覆盖在原图片上，不修改原图片样式 */
@@ -19,12 +21,10 @@
 /* 下载按钮 */
 .nws-download-button {
     position: absolute !important;
-    background: var(--nws-panel) !important;
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    border-radius: 8px !important;
-    color: white !important;
+    background: var(--nws-surface) !important;
+    border: 1px solid var(--nws-line) !important;
+    border-radius: var(--nws-radius-sm) !important;
+    color: var(--nws-ink) !important;
     cursor: pointer !important;
     display: none;
     align-items: center !important;
@@ -32,8 +32,10 @@
     width: 32px !important;
     height: 32px !important;
     z-index: 1000 !important;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+    transition: background-color var(--nws-duration-fast) var(--nws-ease-out),
+        border-color var(--nws-duration-fast) var(--nws-ease-out),
+        color var(--nws-duration-fast) var(--nws-ease-out) !important;
+    box-shadow: var(--nws-shadow-sm) !important;
     padding: 6px !important;
     pointer-events: auto !important;
 }
@@ -46,18 +48,23 @@
 .nws-download-button svg {
     width: 100% !important;
     height: 100% !important;
-    stroke: white !important;
+    stroke: currentColor !important;
     stroke-width: 2 !important;
 }
 
 .nws-download-button:hover {
-    background: var(--nws-accent) !important;
-    border-color: rgba(255, 255, 255, 0.2) !important;
-    transform: translateX(-50%) scale(1.1) translateY(-2px) !important;
-    box-shadow: 0 6px 20px rgba(126, 87, 194, 0.4) !important;
+    background: var(--nws-accent-fill) !important;
+    border-color: var(--nws-accent-fill) !important;
+    color: var(--nws-paper-text) !important;
 }
 
-/* 下载按钮位置 - 居中底部 */
+/* 键盘聚焦同样高亮（按钮默认 display:none，仅 JS 加 .nws-visible 时可达） */
+.nws-download-button.nws-visible:focus-visible {
+    outline: 2px solid var(--nws-accent) !important;
+    outline-offset: 2px !important;
+}
+
+/* 下载按钮位置 - 底部居中，不位移图片布局（仅绝对定位于覆盖层内） */
 .nws-download-button-top-right,
 .nws-download-button-top-left,
 .nws-download-button-bottom-right,
@@ -69,11 +76,7 @@
     transform: translateX(-50%) !important;
 }
 
-/* 悬停时显示下载按钮 - 通过 JS 控制显示，此处保留备用 */
-.nws-image-overlay:hover .nws-download-button {
-    display: flex !important;
-    opacity: 1 !important;
-}
+/* 显隐完全由 JS 的 .nws-visible 控制；遮罩 pointer-events:none，不使用 :hover 规则 */
 
 /* 动画效果 */
 @keyframes nws-spin {
@@ -90,33 +93,37 @@
     position: absolute;
     top: 5px;
     left: 5px;
-    background: var(--nws-panel);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: white;
+    background: var(--nws-surface);
+    border: 1px solid var(--nws-line);
+    color: var(--nws-ink-2);
     padding: 4px 8px;
-    border-radius: 6px;
+    border-radius: var(--nws-radius-sm);
     font-size: 10px;
     font-weight: 500;
     display: none;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--nws-shadow-sm);
 }
 
 .nws-download-status.downloading {
-    border-color: #ffc107;
-    color: #ffc107;
+    border-color: var(--nws-warn);
+    color: var(--nws-warn);
     display: block;
 }
 
 .nws-download-status.completed {
-    border-color: #28a745;
-    color: #28a745;
+    border-color: var(--nws-ok);
+    color: var(--nws-ok);
     display: block;
 }
 
 .nws-download-status.failed {
-    border-color: #dc3545;
-    color: #dc3545;
+    border-color: var(--nws-danger);
+    color: var(--nws-danger);
     display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nws-download-button {
+        transition: none;
+    }
 }

@@ -6,6 +6,10 @@
 (function() {
     'use strict';
 
+    const translate = (key, placeholders, fallback) => {
+        return window.I18nService?.t(key, placeholders, fallback) || fallback;
+    };
+
     class SelectionManager {
         constructor(moduleInstance) {
             this.module = moduleInstance;
@@ -149,7 +153,7 @@
             );
 
             // 显示"正在翻译..."，传入原文
-            this.view.showTooltip(position.x, position.y, '正在翻译...', text);
+            this.view.showTooltip(position.x, position.y, translate('translation_translating', null, '正在翻译...'), text);
 
             try {
                 // 调用翻译服务（支持流式）
@@ -158,8 +162,8 @@
                     this.view.updateTooltip(displayResult, text);
                 };
                 
-                const result = await this.module.translateText(text, onStream);
-                const displayResult = result ? result.replace(/\s*%%\s*/g, '\n\n') : '翻译结果为空';
+                const result = await this.module.translateText(text, onStream, null, true);
+                const displayResult = result ? result.replace(/\s*%%\s*/g, '\n\n') : translate('translation_result_empty', null, '翻译结果为空');
                 this.view.updateTooltip(displayResult, text);
                 
                 // 记录翻译信息，用于防重复
@@ -167,7 +171,7 @@
                 this.lastTranslateTime = Date.now();
             } catch (e) {
                 console.error('[SelectionManager] Translation failed:', e);
-                this.view.updateTooltip('翻译失败，请稍后重试');
+                this.view.updateTooltip(translate('translation_failed', null, '翻译失败，请稍后重试'));
             }
         }
 

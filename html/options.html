@@ -4,817 +4,515 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title data-i18n="options_title">NWS Tools Settings</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <style>
-        :root {
-            color-scheme: dark;
-            --nws-bg: #0d1117;
-            --nws-panel: #1a1f2c;
-            --nws-panel-lighter: #252c3d;
-            --nws-accent: #7e57c2;
-            --nws-accent-glow: rgba(126, 87, 194, 0.3);
-            --nws-text: #ffffff;
-            --nws-text-dim: #9494a0;
-            --nws-border: rgba(255, 255, 255, 0.08);
-            --nws-success: #00c853;
-            --nws-danger: #ff5252;
-            --nws-warning: #ffd600;
-            --nws-info: #00b0ff;
-            --nws-transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        body {
-            background-color: var(--nws-bg);
-            color: var(--nws-text);
-            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            padding: 40px 20px;
-            overflow-x: hidden;
-        }
-
-        body::before {
-            content: '';
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: 
-                radial-gradient(circle at 20% 20%, rgba(126, 87, 194, 0.05) 0%, transparent 40%),
-                radial-gradient(circle at 80% 80%, rgba(126, 87, 194, 0.05) 0%, transparent 40%);
-            z-index: -1;
-        }
-
-        .settings-layout {
-            width: 100%;
-            max-width: 1100px;
-            display: grid;
-            grid-template-columns: 280px 1fr;
-            gap: 32px;
-            animation: fadeIn 0.6s ease-out;
-        }
-
-        @keyframes fadeIn {
-            from { opacity: 0; transform: translateY(10px); }
-            to { opacity: 1; transform: translateY(0); }
-        }
-
-        /* Sidebar Navigation */
-        .sidebar {
-            background: var(--nws-panel);
-            border: 1px solid var(--nws-border);
-            border-radius: 24px;
-            padding: 24px;
-            height: fit-content;
-            position: sticky;
-            top: 40px;
-            backdrop-filter: blur(20px);
-        }
-
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 32px;
-            padding: 0 12px;
-        }
-
-        .brand-logo {
-            width: 32px;
-            height: 32px;
-            background: var(--nws-accent);
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            box-shadow: 0 0 20px var(--nws-accent-glow);
-        }
-
-        .brand-name {
-            font-size: 20px;
-            font-weight: 700;
-            letter-spacing: -0.5px;
-            background: linear-gradient(135deg, #fff 0%, #a5a5a5 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .nav-list {
-            list-style: none;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .nav-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px 16px;
-            border-radius: 12px;
-            color: var(--nws-text-dim);
-            text-decoration: none;
-            transition: var(--nws-transition);
-            margin-bottom: 4px;
-            cursor: pointer;
-            font-weight: 500;
-        }
-
-        .nav-item i {
-            width: 20px;
-            text-align: center;
-            font-size: 18px;
-        }
-
-        .nav-item:hover {
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--nws-text);
-        }
-
-        .nav-item.active {
-            background: var(--nws-accent);
-            color: white;
-            box-shadow: 0 4px 15px var(--nws-accent-glow);
-        }
-
-        /* Content Area */
-        .main-content {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-
-        .section-panel {
-            background: var(--nws-panel);
-            border: 1px solid var(--nws-border);
-            border-radius: 24px;
-            padding: 32px;
-            display: none;
-            backdrop-filter: blur(20px);
-            animation: slideIn 0.4s ease-out;
-        }
-
-        .section-panel.active {
-            display: block;
-        }
-
-        @keyframes slideIn {
-            from { opacity: 0; transform: translateX(20px); }
-            to { opacity: 1; transform: translateX(0); }
-        }
-
-        .section-header {
-            margin-bottom: 32px;
-        }
-
-        .section-title {
-            font-size: 24px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .section-desc {
-            color: var(--nws-text-dim);
-            font-size: 14px;
-        }
-
-        /* Form Controls */
-        .form-group {
-            margin-bottom: 24px;
-        }
-
-        .form-label {
-            display: block;
-            margin-bottom: 10px;
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--nws-text-dim);
-        }
-
-        .input-wrapper {
-            position: relative;
-        }
-
-        .input-wrapper i {
-            position: absolute;
-            left: 16px;
-            top: 50%;
-            transform: translateY(-50%);
-            color: var(--nws-text-dim);
-            pointer-events: none;
-        }
-
-        .form-control {
-            width: 100%;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--nws-border);
-            border-radius: 12px;
-            padding: 14px 16px 14px 44px;
-            color: var(--nws-text);
-            font-size: 15px;
-            transition: var(--nws-transition);
-        }
-
-        .form-control:focus {
-            outline: none;
-            border-color: var(--nws-accent);
-            background: rgba(255, 255, 255, 0.05);
-            box-shadow: 0 0 0 4px var(--nws-accent-glow);
-        }
-
-        .form-select {
-            appearance: none;
-            cursor: pointer;
-        }
-
-        .form-control option {
-            background-color: var(--nws-panel);
-            color: var(--nws-text);
-        }
-
-        /* Toggle Switches */
-        .toggle-group {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 16px;
-            background: rgba(255, 255, 255, 0.02);
-            border-radius: 16px;
-            border: 1px solid var(--nws-border);
-            margin-bottom: 12px;
-            transition: var(--nws-transition);
-        }
-
-        .toggle-group:hover {
-            background: rgba(255, 255, 255, 0.04);
-            border-color: rgba(255, 255, 255, 0.12);
-        }
-
-        .toggle-info h4 {
-            font-size: 15px;
-            font-weight: 600;
-            margin-bottom: 4px;
-        }
-
-        .toggle-info p {
-            font-size: 13px;
-            color: var(--nws-text-dim);
-        }
-
-        .switch {
-            position: relative;
-            display: inline-block;
-            width: 44px;
-            height: 24px;
-        }
-
-        .switch input {
-            opacity: 0;
-            width: 0;
-            height: 0;
-        }
-
-        .slider {
-            position: absolute;
-            cursor: pointer;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background-color: rgba(255, 255, 255, 0.1);
-            transition: .4s;
-            border-radius: 24px;
-        }
-
-        .slider:before {
-            position: absolute;
-            content: "";
-            height: 18px;
-            width: 18px;
-            left: 3px;
-            bottom: 3px;
-            background-color: white;
-            transition: .4s;
-            border-radius: 50%;
-        }
-
-        input:checked + .slider {
-            background-color: var(--nws-accent);
-        }
-
-        input:checked + .slider:before {
-            transform: translateX(20px);
-        }
-
-        /* Buttons */
-        .btn {
-            padding: 14px 28px;
-            border-radius: 12px;
-            font-weight: 600;
-            font-size: 15px;
-            cursor: pointer;
-            transition: var(--nws-transition);
-            border: none;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 10px;
-        }
-
-        .btn-primary {
-            background: var(--nws-accent);
-            color: white;
-            box-shadow: 0 4px 15px var(--nws-accent-glow);
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 6px 20px var(--nws-accent-glow);
-            filter: brightness(1.1);
-        }
-
-        .btn-secondary {
-            background: rgba(255, 255, 255, 0.05);
-            color: var(--nws-text);
-            border: 1px solid var(--nws-border);
-        }
-
-        .btn-secondary:hover {
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        /* Alerts/Toasts */
-        .toast {
-            position: fixed;
-            bottom: 32px;
-            right: 32px;
-            background: var(--nws-panel);
-            border: 1px solid var(--nws-border);
-            padding: 16px 24px;
-            border-radius: 16px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-            transform: translateY(100px);
-            opacity: 0;
-            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
-            z-index: 1000;
-        }
-
-        .toast.show {
-            transform: translateY(0);
-            opacity: 1;
-        }
-
-        .toast i {
-            font-size: 20px;
-        }
-
-        .toast.success i { color: var(--nws-success); }
-        .toast.error i { color: var(--nws-danger); }
-
-        /* Help Section Cards */
-        .help-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 20px;
-        }
-
-        .help-card {
-            background: rgba(255, 255, 255, 0.02);
-            border: 1px solid var(--nws-border);
-            border-radius: 20px;
-            padding: 24px;
-            transition: var(--nws-transition);
-        }
-
-        .help-card:hover {
-            background: rgba(255, 255, 255, 0.04);
-            border-color: var(--nws-accent);
-            transform: translateY(-4px);
-        }
-
-        .help-card i {
-            font-size: 24px;
-            color: var(--nws-accent);
-            margin-bottom: 16px;
-        }
-
-        .help-card h4 {
-            margin-bottom: 8px;
-        }
-
-        .help-card p {
-            font-size: 14px;
-            color: var(--nws-text-dim);
-            line-height: 1.6;
-        }
-
-        /* Blacklist Item Styles */
-        .blacklist-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 12px 16px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid var(--nws-border);
-            border-radius: 12px;
-            transition: var(--nws-transition);
-        }
-
-        .blacklist-item:hover {
-            background: rgba(255, 255, 255, 0.05);
-            border-color: rgba(255, 255, 255, 0.12);
-        }
-
-        .blacklist-item span {
-            font-size: 14px;
-            color: var(--nws-text);
-        }
-
-        .blacklist-item .remove-btn {
-            color: var(--nws-text-dim);
-            cursor: pointer;
-            transition: var(--nws-transition);
-            padding: 4px;
-        }
-
-        .blacklist-item .remove-btn:hover {
-            color: var(--nws-danger);
-        }
-
-        /* Responsive */
-        @media (max-width: 900px) {
-            .settings-layout {
-                grid-template-columns: 1fr;
-            }
-            .sidebar {
-                position: relative;
-                top: 0;
-            }
-            .nav-list {
-                flex-direction: row;
-                overflow-x: auto;
-                padding-bottom: 8px;
-            }
-            .nav-item {
-                white-space: nowrap;
-            }
-        }
-    </style>
+    <link href="../css/tokens.css" rel="stylesheet">
+    <link href="../css/ui.css" rel="stylesheet">
+    <link href="../css/options.css" rel="stylesheet">
 </head>
-<body>
-    <div class="settings-layout">
-        <!-- Sidebar Navigation -->
-        <aside class="sidebar">
-            <div class="brand">
-                <div class="brand-logo">
-                    <i class="fas fa-shield-halved"></i>
+<body class="nws-options-body">
+    <div class="nws-options-layout">
+        <aside class="nws-options-sidebar">
+            <div class="nws-options-brand">
+                <span class="nws-mono" aria-hidden="true">N</span>
+                <div class="nws-options-brand-text">
+                    <h1 class="nws-options-brand-name" data-i18n="options_title">NWS Tools</h1>
+                    <p class="nws-options-brand-subtitle" data-i18n="options_brand_subtitle">浏览器效率工具</p>
                 </div>
-                <h1 class="brand-name" data-i18n="options_title">NWS Tools</h1>
             </div>
-            <ul class="nav-list">
-                <li class="nav-item active" data-target="user-management">
-                    <i class="fas fa-user-gear"></i>
-                    <span data-i18n="nav_user_mgmt">用户管理</span>
-                </li>
-                <li class="nav-item" data-target="model-settings">
-                    <i class="fas fa-brain"></i>
-                    <span data-i18n="nav_ai_model">AI 模型</span>
-                </li>
-                <li class="nav-item" data-target="translation-settings">
-                    <i class="fas fa-language"></i>
-                    <span data-i18n="nav_trans_pref">翻译偏好</span>
-                </li>
-                <li class="nav-item" data-target="content-settings">
-                    <i class="fas fa-file-invoice"></i>
-                    <span data-i18n="nav_content_mgmt">内容管理</span>
-                </li>
-                <li class="nav-item" data-target="shortcut-settings">
-                    <i class="fas fa-keyboard"></i>
-                    <span data-i18n="nav_shortcuts">快捷键</span>
-                </li>
-                <li class="nav-item" data-target="blacklist-settings">
-                    <i class="fas fa-ban"></i>
-                    <span data-i18n="options_nav_blacklist">黑名单</span>
-                </li>
-                <li class="nav-item" data-target="feature-toggles">
-                    <i class="fas fa-sliders"></i>
-                    <span data-i18n="nav_features">功能开关</span>
-                </li>
-                <li class="nav-item" data-target="help-feedback">
-                    <i class="fas fa-circle-question"></i>
-                    <span data-i18n="nav_help">帮助中心</span>
-                </li>
-            </ul>
-        </aside>
 
-        <!-- Main Content Area -->
-        <main class="main-content">
-            <!-- User Management -->
-            <section class="section-panel active" id="user-management">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_user_mgmt_title">用户管理</h2>
-                    <p class="section-desc" data-i18n="section_user_mgmt_desc">配置您的个人资料，开启跨设备同步体验。</p>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_username">用户名</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-user"></i>
-                        <input type="text" class="form-control" id="username" data-i18n-placeholder="placeholder_username" placeholder="输入您的昵称">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_email">邮箱地址</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-envelope"></i>
-                        <input type="email" class="form-control" id="email" data-i18n-placeholder="placeholder_email" placeholder="example@email.com">
-                    </div>
-                </div>
-                <div style="margin-top: 40px;">
-                    <button class="btn btn-primary" id="save-user">
-                        <i class="fas fa-save"></i>
-                        <span data-i18n="btn_save_changes">保存更改</span>
-                    </button>
-                </div>
-            </section>
-
-            <!-- AI Model Settings -->
-            <section class="section-panel" id="model-settings">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_ai_model_title">AI 模型配置</h2>
-                    <p class="section-desc" data-i18n="section_ai_model_desc">连接您偏好的 AI 服务，为智能分析提供动力。</p>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_api_endpoint">API 节点地址</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-link"></i>
-                        <input type="url" class="form-control" id="model-api-url" placeholder="https://api.openai.com/v1">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_api_key">API 密钥</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-key"></i>
-                        <input type="password" class="form-control" id="model-api-key" placeholder="sk-...">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_preferred_model">首选模型</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-robot"></i>
-                        <select class="form-control form-select" id="model-selection">
-                            <option value="deepseek" data-i18n="option_model_deepseek">Deepseek-V3 (推荐)</option>
-                            <option value="gpt-4o" data-i18n="option_model_gpt4o">GPT-4o</option>
-                            <option value="claude-3-5-sonnet" data-i18n="option_model_claude">Claude 3.5 Sonnet</option>
-                        </select>
-                    </div>
-                </div>
-                <div style="margin-top: 40px;">
-                    <button class="btn btn-primary" id="save-model">
-                        <i class="fas fa-plug"></i>
-                        <span data-i18n="btn_connect_save">连接并保存</span>
-                    </button>
-                </div>
-            </section>
-
-            <!-- Translation Settings -->
-            <section class="section-panel" id="translation-settings">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_trans_settings_title">翻译设置</h2>
-                    <p class="section-desc" data-i18n="section_trans_settings_desc">定制您的阅读体验，支持多种翻译引擎。</p>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_target_lang">目标语言</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-globe"></i>
-                        <select class="form-control form-select" id="default-language">
-                            <option value="zh" data-i18n="option_lang_zh">简体中文</option>
-                            <option value="en" data-i18n="option_lang_en">English</option>
-                            <option value="ja" data-i18n="option_lang_ja">日本語</option>
-                            <option value="ko" data-i18n="option_lang_ko">한국어</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_trans_engine">翻译引擎</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-server"></i>
-                        <select class="form-control form-select" id="translation-service">
-                            <option value="ai" data-i18n="option_service_ai">AI 智能翻译</option>
-                            <option value="google" data-i18n="option_service_google">Google Translate</option>
-                            <option value="deepl" data-i18n="option_service_deepl">DeepL API</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_trans_mode">翻译模式</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-align-left"></i>
-                        <select class="form-control form-select" id="translation-mode">
-                            <option value="bilingual" data-i18n="option_mode_bilingual">对照模式</option>
-                            <option value="replace" data-i18n="option_mode_replace">替换模式</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_concurrent_limit">并发翻译数量</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-layer-group"></i>
-                        <input type="number" class="form-control" id="concurrent-limit" min="1" max="5" value="1">
-                    </div>
-                </div>
-                <div class="toggle-group">
-                    <div class="toggle-info">
-                        <h4 data-i18n="toggle_selection_trans_title">划词翻译</h4>
-                        <p data-i18n="toggle_selection_trans_desc">选中文本时显示即时翻译提示</p>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" id="enable-selection-translation" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-            </section>
-
-            <!-- Content Management -->
-            <section class="section-panel" id="content-settings">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_content_mgmt_title">内容管理</h2>
-                    <p class="section-desc" data-i18n="section_content_mgmt_desc">管理您的保存内容和本地数据。</p>
-                </div>
-                
-                <div class="toggle-group">
-                    <div class="toggle-info">
-                        <h4 data-i18n="toggle_auto_save_title">自动保存</h4>
-                        <p data-i18n="toggle_auto_save_desc">自动将生成的摘要和翻译保存到本地。</p>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" id="auto-save-content" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-
-                <div class="form-group" style="margin-top: 24px;">
-                    <label class="form-label" data-i18n="label_data_mgmt">数据管理</label>
-                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
-                        <button class="btn btn-secondary" id="export-data">
-                            <i class="fas fa-file-export"></i>
-                            <span data-i18n="btn_export_data">导出数据</span>
-                        </button>
-                        <button class="btn btn-secondary" id="import-data">
-                            <i class="fas fa-file-import"></i>
-                            <span data-i18n="btn_import_data">导入数据</span>
-                        </button>
-                        <button class="btn btn-secondary" id="clear-cache" style="color: var(--nws-danger); border-color: rgba(255, 82, 82, 0.3);">
-                            <i class="fas fa-trash-alt"></i>
-                            <span data-i18n="btn_clear_cache">清除缓存</span>
-                        </button>
-                    </div>
-                </div>
-            </section>
-
-            <!-- Shortcuts Settings -->
-            <section class="section-panel" id="shortcut-settings">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_shortcuts_title">快捷键设置</h2>
-                    <p class="section-desc" data-i18n="section_shortcuts_desc">自定义快捷键以提高效率。</p>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_shortcut_activate">激活侧边栏</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-keyboard"></i>
-                        <input type="text" class="form-control" id="shortcut-activate" value="Alt+Q" readonly>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_shortcut_translate">快速翻译选中文本</label>
-                    <div class="input-wrapper">
-                        <i class="fas fa-keyboard"></i>
-                        <input type="text" class="form-control" id="shortcut-translate" value="Alt+T" readonly>
-                    </div>
-                </div>
-                
-                <p style="font-size: 13px; color: var(--nws-text-dim); margin-top: 16px;">
-                    <i class="fas fa-info-circle"></i> <span data-i18n="shortcut_note">要修改快捷键，请前往 Chrome 扩展程序管理页面的键盘快捷键设置。</span>
-                </p>
-                <button class="btn btn-secondary" id="open-chrome-shortcuts" style="margin-top: 16px;">
-                    <i class="fas fa-external-link-alt"></i>
-                    <span data-i18n="btn_configure_shortcuts">去配置</span>
-                </button>
-            </section>
-
-            <!-- Blacklist Settings -->
-            <section class="section-panel" id="blacklist-settings">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_blacklist_title">黑名单管理</h2>
-                    <p class="section-desc" data-i18n="section_blacklist_desc">在这些网站上将自动禁用助手功能。</p>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_add_blacklist">添加域名</label>
-                    <div style="display: flex; gap: 12px;">
-                        <div class="input-wrapper" style="flex: 1;">
-                            <i class="fas fa-globe"></i>
-                            <input type="text" class="form-control" id="blacklist-input" placeholder="example.com">
-                        </div>
-                        <button class="btn btn-primary" id="add-blacklist">
-                            <i class="fas fa-plus"></i>
-                            <span data-i18n="btn_add">添加</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="form-group">
-                    <label class="form-label" data-i18n="label_blacklist_domains">已禁用域名</label>
-                    <ul id="blacklist-list" style="list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow-y: auto; padding: 0;">
-                        <!-- Blacklist items will be injected here -->
+            <nav class="nws-options-nav" aria-label="Settings">
+                <div class="nws-options-nav-group">
+                    <p class="nws-options-nav-group-label" data-i18n="nav_general_settings">通用设置</p>
+                    <ul class="nws-options-nav-list">
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="general-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                                <span data-i18n="nav_general_settings">通用设置</span>
+                            </button>
+                        </li>
                     </ul>
                 </div>
+
+                <div class="nws-options-nav-group">
+                    <p class="nws-options-nav-group-label" data-i18n="nav_group_ai">AI</p>
+                    <ul class="nws-options-nav-list">
+                        <li>
+                            <button type="button" class="nws-options-nav-item active" data-target="model-settings" aria-current="page">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>
+                                <span data-i18n="nav_ai_model">AI 模型</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="translation-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.7 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.7-3.8-9S9.5 5.6 12 3z"/></svg>
+                                <span data-i18n="nav_trans_pref">翻译偏好</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="summary-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7V3z"/><path d="M14 3v4h4M10 11h5M10 15h5"/></svg>
+                                <span data-i18n="nav_summary_settings">总结设置</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="nws-options-nav-group">
+                    <p class="nws-options-nav-group-label" data-i18n="nav_group_crawler">抓取源</p>
+                    <ul class="nws-options-nav-list">
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="crawler-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 3-3V8.5"/></svg>
+                                <span data-i18n="nav_crawler_settings">抓取源设置</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="nws-options-nav-group">
+                    <p class="nws-options-nav-group-label" data-i18n="nav_group_security">安全</p>
+                    <ul class="nws-options-nav-list">
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="blacklist-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.5 5.5l13 13"/></svg>
+                                <span data-i18n="options_nav_blacklist">黑名单</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="nws-options-nav-group">
+                    <p class="nws-options-nav-group-label" data-i18n="nav_group_more">更多</p>
+                    <ul class="nws-options-nav-list">
+                        <li>
+                            <button type="button" class="nws-options-nav-item" data-target="about-settings">
+                                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11.5 12H12v4h.5"/></svg>
+                                <span data-i18n="nav_about">关于</span>
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <div class="nws-options-sidebar-footer" id="options-sidebar-version">NWS TOOLS · 1.5</div>
+        </aside>
+
+        <main class="nws-options-main">
+            <!-- 通用设置 -->
+            <section class="nws-options-section" id="general-settings" aria-labelledby="general-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="general-settings-title" data-i18n="nav_general_settings">通用设置</h2>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="ui-language" data-i18n="label_ui_language">界面语言</label>
+                            <p class="nws-row-desc" data-i18n="label_ui_language_desc">设置扩展界面显示的语言</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="ui-language">
+                                <option value="auto" data-i18n="option_ui_language_auto" selected>跟随系统</option>
+                                <option value="zh_CN" data-i18n="option_ui_language_zh">简体中文</option>
+                                <option value="en" data-i18n="option_ui_language_en">English</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
             </section>
 
-            <!-- Feature Toggles -->
-            <section class="section-panel" id="feature-toggles">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_features_title">功能开关</h2>
-                    <p class="section-desc" data-i18n="section_features_desc">按需开启或关闭特定功能模块。</p>
+            <!-- AI 模型 -->
+            <section class="nws-options-section active" id="model-settings" aria-labelledby="model-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="model-settings-title" data-i18n="section_ai_model_title">AI 模型配置</h2>
+                    <p class="nws-options-section-desc" data-i18n="section_ai_model_desc">管理用于 AI 翻译的模型配置。</p>
                 </div>
 
-                <div class="toggle-group">
-                    <div class="toggle-info">
-                        <h4 data-i18n="feature_summary_title">智能摘要</h4>
-                        <p data-i18n="feature_summary_desc">在页面侧边栏提供 AI 生成的内容摘要。</p>
+                <ul id="ai-model-list" class="nws-options-model-list" aria-label="AI models"></ul>
+
+                <div class="nws-options-card nws-options-model-form" id="ai-model-form">
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="ai-model-name" data-i18n="label_model_name">模型名称</label>
+                        <input type="text" class="nws-input" id="ai-model-name" data-i18n-placeholder="placeholder_model_name" placeholder="例如：服务端提供的模型名称">
                     </div>
-                    <label class="switch">
-                        <input type="checkbox" id="feature-summary" checked>
-                        <span class="slider"></span>
-                    </label>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="ai-model-baseurl" data-i18n="label_api_endpoint">API 节点地址 (Base URL)</label>
+                        <input type="url" class="nws-input" id="ai-model-baseurl" data-i18n-placeholder="placeholder_api_endpoint" placeholder="https://api.openai.com/v1">
+                    </div>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="ai-model-apikey" data-i18n="label_api_key">API 密钥</label>
+                        <input type="password" class="nws-input" id="ai-model-apikey" data-i18n-placeholder="placeholder_api_key" placeholder="sk-...">
+                    </div>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="ai-model-modelname" data-i18n="label_model_identifier">模型标识 (Model Name)</label>
+                        <input type="text" class="nws-input" id="ai-model-modelname" data-i18n-placeholder="placeholder_model_identifier" placeholder="例如：服务端提供的模型标识">
+                    </div>
+                    <input type="hidden" id="ai-model-edit-index" value="">
+                    <div class="nws-options-form-actions">
+                        <button type="button" class="nws-btn nws-btn-ghost" id="ai-model-cancel">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                            <span data-i18n="btn_cancel">取消</span>
+                        </button>
+                        <button type="button" class="nws-btn nws-btn-primary" id="ai-model-save">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4z"/><path d="M8 4v5h7V4M8 20v-6h7v6"/></svg>
+                            <span data-i18n="btn_save_model">保存模型</span>
+                        </button>
+                    </div>
                 </div>
 
-                <div class="toggle-group">
-                    <div class="toggle-info">
-                        <h4 data-i18n="feature_translation_title">沉浸式翻译</h4>
-                        <p data-i18n="feature_translation_desc">提供网页双语对照和划词翻译功能。</p>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" id="feature-translation" checked>
-                        <span class="slider"></span>
-                    </label>
-                </div>
-
-                <div class="toggle-group">
-                    <div class="toggle-info">
-                        <h4 data-i18n="feature_image_dl_title">图片批量下载</h4>
-                        <p data-i18n="feature_image_dl_desc">快速提取和下载网页上的图片资源。</p>
-                    </div>
-                    <label class="switch">
-                        <input type="checkbox" id="feature-image-dl" checked>
-                        <span class="slider"></span>
-                    </label>
+                <div id="ai-model-add-section">
+                    <button type="button" class="nws-btn nws-btn-ghost nws-options-add-btn" id="ai-model-add-btn">
+                        <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                        <span data-i18n="btn_add_model">添加新模型</span>
+                    </button>
                 </div>
             </section>
 
-            <!-- Help & Feedback -->
-            <section class="section-panel" id="help-feedback">
-                <div class="section-header">
-                    <h2 class="section-title" data-i18n="section_help_title">帮助与反馈</h2>
-                    <p class="section-desc" data-i18n="section_help_desc">获取使用指南或联系我们。</p>
+            <!-- 翻译偏好 -->
+            <section class="nws-options-section" id="translation-settings" aria-labelledby="translation-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="translation-settings-title" data-i18n="section_trans_settings_title">翻译设置</h2>
+                    <p class="nws-options-section-desc" data-i18n="section_trans_settings_desc">定制您的阅读体验，支持多种翻译引擎。</p>
                 </div>
 
-                <div class="help-grid">
-                    <div class="help-card">
-                        <i class="fas fa-book"></i>
-                        <h4 data-i18n="help_docs_title">使用文档</h4>
-                        <p data-i18n="help_docs_desc">查看详细的功能介绍和操作指南。</p>
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="default-language" data-i18n="label_target_lang">目标语言</label>
+                            <p class="nws-row-desc" data-i18n="label_target_lang_desc">页面文字将翻译为此语言</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="default-language">
+                                <option value="zh" data-i18n="option_lang_zh">简体中文</option>
+                                <option value="en" data-i18n="option_lang_en">English</option>
+                                <option value="ja" data-i18n="option_lang_ja">日本語</option>
+                                <option value="ko" data-i18n="option_lang_ko">한국어</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="help-card">
-                        <i class="fas fa-bug"></i>
-                        <h4 data-i18n="help_report_title">问题反馈</h4>
-                        <p data-i18n="help_report_desc">遇到问题？向我们提交 Bug 报告。</p>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="translation-service" data-i18n="label_trans_engine">翻译引擎</label>
+                            <p class="nws-row-desc" data-i18n="label_trans_engine_desc">用于生成译文的服务</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="translation-service">
+                                <option value="ai" data-i18n="option_service_ai">AI 智能翻译</option>
+                                <option value="google" data-i18n="option_service_google">Google Translate</option>
+                                <option value="deepl" data-i18n="option_service_deepl">DeepL API</option>
+                            </select>
+                        </div>
                     </div>
-                    <div class="help-card">
-                        <i class="fas fa-star"></i>
-                        <h4 data-i18n="help_rate_title">好评支持</h4>
-                        <p data-i18n="help_rate_desc">如果喜欢这个工具，请在商店给我们好评！</p>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="default-model" data-i18n="label_default_model">默认翻译模型</label>
+                            <p class="nws-row-desc" data-i18n="label_default_model_desc">AI 翻译使用的模型</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="default-model">
+                                <option value="" data-i18n="option_select_model">请选择模型</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="translation-mode" data-i18n="label_trans_mode">翻译模式</label>
+                            <p class="nws-row-desc" data-i18n="label_trans_mode_desc">选择译文的呈现方式</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="translation-mode">
+                                <option value="bilingual" data-i18n="option_mode_bilingual">对照模式</option>
+                                <option value="replace" data-i18n="option_mode_replace">替换模式</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="concurrent-limit" data-i18n="label_concurrent_limit">并发翻译数量</label>
+                            <p class="nws-row-desc" data-i18n="label_concurrent_limit_desc">同时处理的段落数，数值越高速度越快</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <span class="nws-options-stepper">
+                                <button type="button" class="nws-options-stepper-btn" id="concurrent-limit-decrement" data-i18n-title="stepper_decrease" aria-label="减少" title="减少" data-i18n-aria-label="stepper_decrease">&minus;</button>
+                                <input type="number" class="nws-options-stepper-value" id="concurrent-limit" min="1" max="5" value="1" aria-label="并发翻译数量" data-i18n-aria-label="label_concurrent_limit">
+                                <button type="button" class="nws-options-stepper-btn" id="concurrent-limit-increment" data-i18n-title="stepper_increase" aria-label="增加" title="增加" data-i18n-aria-label="stepper_increase">&plus;</button>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" id="enable-selection-translation-label" data-i18n="toggle_selection_trans_title">划词翻译</h3>
+                            <p class="nws-row-desc" data-i18n="toggle_selection_trans_desc">选中文本时显示即时翻译提示</p>
+                        </div>
+                        <span class="nws-switch">
+                            <input type="checkbox" id="enable-selection-translation" checked aria-labelledby="enable-selection-translation-label">
+                            <span class="nws-switch-track"></span>
+                        </span>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" id="enable-viewport-translation-label" data-i18n="toggle_viewport_trans_title">视口自动翻译</h3>
+                            <p class="nws-row-desc" data-i18n="toggle_viewport_trans_desc">开启后自动翻译当前页面内容</p>
+                        </div>
+                        <span class="nws-switch">
+                            <input type="checkbox" id="enable-viewport-translation" checked aria-labelledby="enable-viewport-translation-label">
+                            <span class="nws-switch-track"></span>
+                        </span>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" id="enable-paragraph-translation-label" data-i18n="toggle_paragraph_trans_title">段落翻译按钮</h3>
+                            <p class="nws-row-desc" data-i18n="toggle_paragraph_trans_desc">鼠标悬停在英文段落时显示翻译按钮</p>
+                        </div>
+                        <span class="nws-switch">
+                            <input type="checkbox" id="enable-paragraph-translation" checked aria-labelledby="enable-paragraph-translation-label">
+                            <span class="nws-switch-track"></span>
+                        </span>
+                    </div>
+
+                    <div class="nws-options-card-footer">
+                        <p class="nws-options-save-note" data-i18n="options_save_note">改动将自动同步到所有页面</p>
+                        <button type="button" class="nws-btn nws-btn-primary" id="save-translation">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4z"/><path d="M8 4v5h7V4M8 20v-6h7v6"/></svg>
+                            <span data-i18n="btn_save_changes">保存更改</span>
+                        </button>
                     </div>
                 </div>
             </section>
+
+            <!-- 总结设置 -->
+            <section class="nws-options-section" id="summary-settings" aria-labelledby="summary-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="summary-settings-title" data-i18n="nav_summary_settings">总结设置</h2>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="summary-model" data-i18n="label_summary_model">总结模型</label>
+                            <p class="nws-row-desc" data-i18n="label_summary_model_desc">用于生成页面总结的模型</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="summary-model">
+                                <option value="" data-i18n="option_select_model" selected>请选择模型</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="summary-language" data-i18n="label_summary_language">总结语言</label>
+                            <p class="nws-row-desc" data-i18n="label_summary_language_desc">生成总结使用的语言</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="summary-language">
+                                <option value="中文" data-i18n="option_summary_language_zh" selected>中文</option>
+                                <option value="English" data-i18n="option_summary_language_en">English</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 抓取源设置 -->
+            <section class="nws-options-section" id="crawler-settings" aria-labelledby="crawler-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="crawler-settings-title" data-i18n="section_crawler_title">抓取源设置</h2>
+                    <p class="nws-options-section-desc" data-i18n="section_crawler_desc">配置抓取源的连接、AI 辅助与导入记录。</p>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="card_crawler_conn_title">Hermes 连接</h3>
+                        </div>
+                    </div>
+
+                    <div class="nws-row nws-options-row-stacked">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="crawler-baseurl" data-i18n="label_crawler_baseurl">服务地址</label>
+                            <p class="nws-row-desc" data-i18n="label_crawler_baseurl_desc">抓取源服务的 Base URL，仅支持 http/https</p>
+                        </div>
+                        <input type="text" class="nws-input" id="crawler-baseurl" data-i18n-placeholder="placeholder_crawler_baseurl" placeholder="https://hermes.example.com" autocomplete="off">
+                    </div>
+
+                    <div class="nws-row nws-options-row-stacked">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="crawler-token" data-i18n="label_crawler_token">访问 Token</label>
+                            <p class="nws-row-desc" data-i18n="label_crawler_token_desc">用于导入请求的鉴权 Token，可选</p>
+                        </div>
+                        <input type="password" class="nws-input" id="crawler-token" data-i18n-placeholder="placeholder_crawler_token" placeholder="访问 Token（可选）" autocomplete="off">
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <p class="nws-row-desc" id="crawler-connection-hint" role="status"></p>
+                        </div>
+                        <button type="button" class="nws-btn nws-btn-primary" id="save-crawler-connection">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4z"/><path d="M8 4v5h7V4M8 20v-6h7v6"/></svg>
+                            <span data-i18n="btn_crawler_save">保存连接</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="card_crawler_ai_title">AI 辅助</h3>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" id="crawler-ai-enabled-label" data-i18n="label_crawler_ai_enabled">启用 AI 辅助</h3>
+                            <p class="nws-row-desc" data-i18n="label_crawler_ai_enabled_desc">抓取时使用 AI 分析页面结构与规则</p>
+                        </div>
+                        <span class="nws-switch">
+                            <input type="checkbox" id="crawler-ai-enabled" checked aria-labelledby="crawler-ai-enabled-label">
+                            <span class="nws-switch-track"></span>
+                        </span>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="crawler-ai-model" data-i18n="label_crawler_ai_model">AI 模型</label>
+                            <p class="nws-row-desc" data-i18n="label_crawler_ai_model_desc">AI 辅助使用的模型，默认自动选择第一个已配置模型</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="crawler-ai-model">
+                                <option value="" data-i18n="option_crawler_ai_model_auto" selected>自动（第一个已配置模型）</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" id="crawler-ai-samples-label" data-i18n="label_crawler_ai_samples">发送示例值</h3>
+                            <p class="nws-row-desc" data-i18n="label_crawler_ai_samples_desc">分析时携带页面示例值以提升识别准确率</p>
+                        </div>
+                        <span class="nws-switch">
+                            <input type="checkbox" id="crawler-ai-samples" aria-labelledby="crawler-ai-samples-label">
+                            <span class="nws-switch-track"></span>
+                        </span>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="crawler-ai-threshold" data-i18n="label_crawler_ai_threshold">采纳阈值</label>
+                            <p class="nws-row-desc" data-i18n="label_crawler_ai_threshold_desc">AI 结果的最低置信度，低于该值不采纳</p>
+                        </div>
+                        <div class="nws-options-control">
+                            <select class="nws-select" id="crawler-ai-threshold">
+                                <option value="0.6">0.6</option>
+                                <option value="0.8" selected>0.8</option>
+                                <option value="0.9">0.9</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row nws-options-row-stacked">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="card_crawler_history_title">导入记录</h3>
+                            <p class="nws-row-desc" data-i18n="card_crawler_history_desc">最近成功的导入记录，最多保留 20 条</p>
+                        </div>
+                        <ul id="crawler-import-history" class="nws-options-blacklist"></ul>
+                    </div>
+
+                    <div class="nws-options-card-footer">
+                        <button type="button" class="nws-btn nws-btn-ghost" id="crawler-clear-history">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>
+                            <span data-i18n="btn_crawler_history_clear">清空记录</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 黑名单 -->
+            <section class="nws-options-section" id="blacklist-settings" aria-labelledby="blacklist-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="blacklist-settings-title" data-i18n="section_blacklist_title">黑名单管理</h2>
+                    <p class="nws-options-section-desc" data-i18n="section_blacklist_desc">在这些网站上将自动禁用助手功能。</p>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <label class="nws-row-title" for="blacklist-input" data-i18n="label_add_blacklist">添加域名</label>
+                        </div>
+                        <div class="nws-options-add-group">
+                            <input type="text" class="nws-input" id="blacklist-input" placeholder="example.com">
+                            <button type="button" class="nws-btn nws-btn-primary" id="add-blacklist">
+                                <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                <span data-i18n="btn_add">添加</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="nws-row nws-options-row-stacked">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="label_blacklist_domains">已禁用域名</h3>
+                        </div>
+                        <ul id="blacklist-list" class="nws-options-blacklist"></ul>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 关于 -->
+            <section class="nws-options-section" id="about-settings" aria-labelledby="about-settings-title">
+                <div class="nws-options-section-header">
+                    <h2 class="nws-options-section-title" id="about-settings-title" data-i18n="section_about_title">关于</h2>
+                </div>
+
+                <div class="nws-options-card">
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="about_version_label">版本</h3>
+                        </div>
+                        <span class="nws-badge" id="about-version">v1.5</span>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="about_shortcuts_title">Chrome 键盘快捷键</h3>
+                            <p class="nws-row-desc" data-i18n="about_shortcuts_desc">在此查看和自定义扩展快捷键</p>
+                        </div>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="open-chrome-shortcuts">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M20 14v6H4V4h6"/></svg>
+                            <span data-i18n="btn_open">打开</span>
+                        </button>
+                    </div>
+
+                    <div class="nws-row">
+                        <div class="nws-row-main">
+                            <h3 class="nws-row-title" data-i18n="about_github_title">GitHub 仓库</h3>
+                            <p class="nws-row-desc" data-i18n="about_github_desc">查看源码、反馈问题</p>
+                        </div>
+                        <a class="nws-btn nws-btn-ghost nws-options-link" href="https://github.com/netwindsky/nws-tools" target="_blank" rel="noopener noreferrer">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M20 14v6H4V4h6"/></svg>
+                            <span data-i18n="btn_open">打开</span>
+                        </a>
+                    </div>
+                </div>
+            </section>
+        </main>
     </div>
 
-    <!-- UI Internationalization Helper -->
-    <script src="../js/utils/ui-i18n.js"></script>
+    <div id="toast" class="nws-toast" role="status" aria-live="polite" hidden>
+        <span id="toast-icon" class="nws-toast-icon" aria-hidden="true"></span>
+        <span id="toast-message"></span>
+    </div>
 
-    <!-- Scripts -->
+    <script src="../js/i18n/catalog.js"></script>
+    <script src="../js/services/i18n/I18nService.js"></script>
+    <script src="../js/utils/ui-i18n.js"></script>
     <script src="../js/app/options/options.js"></script>
 </body>
 </html>

@@ -1,22 +1,11 @@
 {
-  "toolsbar_button_batch_download": {
-    "message": "Batch Download"
-  },
-  "toolsbar_button_translate": {
-    "message": "Translate Page"
-  },
-  "toolsbar_button_summary": {
-    "message": "Page Summary"
-  },
-  "toolsbar_button_highlight": {
-    "message": "Element Highlight"
-  },
-  "toolsbar_button_settings": {
-    "message": "Settings"
-  },
-  "toolsbar_modal_batch_title": {
-    "message": "Batch Download Images"
-  },
+  "toolsbar_button_batch_download": { "message": "Download Images" },
+  "toolsbar_button_translate": { "message": "Translate" },
+  "toolsbar_button_summary": { "message": "Summarize" },
+  "toolsbar_button_highlight": { "message": "Element Highlight" },
+  "toolsbar_button_settings": { "message": "Settings" },
+  "toolsbar_button_source_builder": { "message": "Add crawl source" },
+  "toolsbar_modal_batch_title": { "message": "Batch Download Images" },
   "toolsbar_modal_batch_count": {
     "message": "Total $1",
     "placeholders": {
@@ -25,39 +14,17 @@
       }
     }
   },
-  "toolsbar_modal_close": {
-    "message": "Close"
-  },
-  "toolsbar_modal_toggle_all": {
-    "message": "Select All / Deselect All"
-  },
-  "toolsbar_modal_start_download": {
-    "message": "Start Download"
-  },
-  "toolsbar_image_alt_preview": {
-    "message": "Preview"
-  },
-  "toolsbar_status_pending": {
-    "message": "Pending"
-  },
-  "toolsbar_error_title": {
-    "message": "Error"
-  },
-  "toolsbar_loading_preparing": {
-    "message": "Preparing..."
-  },
-  "toolsbar_highlight_missing": {
-    "message": "Element highlight module not loaded. Refresh and try again."
-  },
-  "toolsbar_highlight_disable_label": {
-    "message": "Disable Highlight"
-  },
-  "toolsbar_highlight_enabled_title": {
-    "message": "Element highlight enabled"
-  },
-  "toolsbar_highlight_enabled_detail": {
-    "message": "• Hover to inspect elements<br>• Right-click for actions<br>• Ctrl+C to copy selector<br>• Ctrl+Shift+C to copy styles"
-  },
+  "toolsbar_modal_close": { "message": "Close" },
+  "toolsbar_modal_toggle_all": { "message": "Select All / Deselect All" },
+  "toolsbar_modal_start_download": { "message": "Start Download" },
+  "toolsbar_image_alt_preview": { "message": "Preview" },
+  "toolsbar_status_pending": { "message": "Pending" },
+  "toolsbar_error_title": { "message": "Error" },
+  "toolsbar_loading_preparing": { "message": "Preparing..." },
+  "toolsbar_highlight_missing": { "message": "Element highlight module not loaded. Refresh and try again." },
+  "toolsbar_highlight_disable_label": { "message": "Disable Highlight" },
+  "toolsbar_highlight_enabled_title": { "message": "Element highlight enabled" },
+  "toolsbar_highlight_enabled_detail": { "message": "• Hover to inspect elements<br>• Right-click for actions<br>• Ctrl+C to copy selector<br>• Ctrl+Shift+C to copy styles" },
   "toolsbar_highlight_enable_failed": {
     "message": "Failed to enable element highlight: $1",
     "placeholders": {
@@ -66,12 +33,8 @@
       }
     }
   },
-  "toolsbar_highlight_enable_label": {
-    "message": "Element Highlight"
-  },
-  "toolsbar_highlight_disabled_title": {
-    "message": "Element highlight disabled"
-  },
+  "toolsbar_highlight_enable_label": { "message": "Element Highlight" },
+  "toolsbar_highlight_disabled_title": { "message": "Element highlight disabled" },
   "toolsbar_highlight_disable_failed": {
     "message": "Failed to disable element highlight: $1",
     "placeholders": {
@@ -80,24 +43,15 @@
       }
     }
   },
-  "toolsbar_no_images": {
-    "message": "No downloadable images found"
-  },
-  "toolsbar_batch_select_one": {
-    "message": "Select at least one image"
-  },
-  "toolsbar_batch_preparing": {
-    "message": "Preparing..."
-  },
-  "toolsbar_status_downloading": {
-    "message": "Downloading..."
-  },
-  "toolsbar_status_success": {
-    "message": "Completed"
-  },
-  "toolsbar_status_failed": {
-    "message": "Failed"
-  },
+  "toolsbar_highlight_status": { "message": "Highlighting elements" },
+  "toolsbar_highlight_status_action": { "message": "Stop" },
+  "toolsbar_highlight_status_aria": { "message": "Stop element highlighting" },
+  "toolsbar_no_images": { "message": "No downloadable images found" },
+  "toolsbar_batch_select_one": { "message": "Select at least one image" },
+  "toolsbar_batch_preparing": { "message": "Preparing..." },
+  "toolsbar_status_downloading": { "message": "Downloading..." },
+  "toolsbar_status_success": { "message": "Completed" },
+  "toolsbar_status_failed": { "message": "Failed" },
   "toolsbar_batch_downloading_progress": {
     "message": "Downloading ($1/$2)",
     "placeholders": {
@@ -109,27 +63,13 @@
       }
     }
   },
-  "toolsbar_batch_complete": {
-    "message": "Download Complete"
-  },
-  "toolsbar_translate_mode_replace": {
-    "message": "Replace Mode"
-  },
-  "toolsbar_translate_mode_bilingual": {
-    "message": "Bilingual Mode"
-  },
-  "toolsbar_translate_enable_selection": {
-    "message": "Enable selection translation"
-  },
-  "toolsbar_translate_enable_lazy": {
-    "message": "Enable lazy translation (viewport first)"
-  },
-  "toolsbar_translate_hint": {
-    "message": "Translation prioritizes the current viewport. Scroll to continue."
-  },
-  "toolsbar_translate_title": {
-    "message": "Page Translation"
-  },
+  "toolsbar_batch_complete": { "message": "Download Complete" },
+  "toolsbar_translate_mode_replace": { "message": "Replace Mode" },
+  "toolsbar_translate_mode_bilingual": { "message": "Bilingual Mode" },
+  "toolsbar_translate_enable_selection": { "message": "Enable selection translation" },
+  "toolsbar_translate_enable_lazy": { "message": "Enable lazy translation (viewport first)" },
+  "toolsbar_translate_hint": { "message": "Translation prioritizes the current viewport. Scroll to continue." },
+  "toolsbar_translate_title": { "message": "Page Translation" },
   "toolsbar_translate_failed": {
     "message": "Translation failed: $1",
     "placeholders": {
@@ -138,24 +78,16 @@
       }
     }
   },
-  "toolsbar_translate_failed_default": {
-    "message": "Unknown error"
-  },
-  "toolsbar_translate_error_translation_init_failed": {
-    "message": "Translation module initialization failed"
-  },
-  "toolsbar_translate_error_translation_service_not_ready": {
-    "message": "Translation service is not ready"
-  },
-  "toolsbar_translate_empty": {
-    "message": "No translatable content found"
-  },
-  "toolsbar_translate_disabled": {
-    "message": "Translation disabled"
-  },
-  "toolsbar_translate_not_ready": {
-    "message": "Translation module not ready. Try again later or refresh."
-  },
+  "toolsbar_translate_failed_default": { "message": "Unknown error" },
+  "toolsbar_translate_error_translation_init_failed": { "message": "Translation module initialization failed" },
+  "toolsbar_translate_error_translation_service_not_ready": { "message": "Translation service is not ready" },
+  "toolsbar_translate_empty": { "message": "No translatable content found" },
+  "toolsbar_translate_disabled": { "message": "Page translation stopped" },
+  "toolsbar_translate_disable": { "message": "Stop" },
+  "toolsbar_translate_status": { "message": "Translating" },
+  "toolsbar_translate_status_action": { "message": "Stop" },
+  "toolsbar_translate_status_aria": { "message": "Stop page translation" },
+  "toolsbar_translate_not_ready": { "message": "Translation module not ready. Try again later or refresh." },
   "toolsbar_summary_failed": {
     "message": "Summary failed: $1",
     "placeholders": {
@@ -164,39 +96,17 @@
       }
     }
   },
-  "toolsbar_summary_not_ready": {
-    "message": "Summary module not ready. Try again later or refresh."
-  },
-  "options_nav_blacklist": {
-    "message": "Blacklist"
-  },
-  "options_blacklist_title": {
-    "message": "Blacklist Management"
-  },
-  "options_blacklist_desc": {
-    "message": "Sites in the blacklist will not run the extension. Supports domain or URL keywords."
-  },
-  "options_blacklist_add_label": {
-    "message": "Add New Site"
-  },
-  "options_blacklist_input_placeholder": {
-    "message": "e.g. example.com"
-  },
-  "options_blacklist_add_btn": {
-    "message": "Add"
-  },
-  "options_blacklist_current_label": {
-    "message": "Current Blacklist"
-  },
-  "options_blacklist_save_btn": {
-    "message": "Save Blacklist"
-  },
-  "options_saving_loading": {
-    "message": "Saving..."
-  },
-  "options_saving_saved": {
-    "message": "Saved"
-  },
+  "toolsbar_summary_not_ready": { "message": "Summary module not ready. Try again later or refresh." },
+  "options_nav_blacklist": { "message": "Blacklist" },
+  "options_blacklist_title": { "message": "Blacklist Management" },
+  "options_blacklist_desc": { "message": "Sites in the blacklist will not run the extension. Supports domain or URL keywords." },
+  "options_blacklist_add_label": { "message": "Add New Site" },
+  "options_blacklist_input_placeholder": { "message": "e.g. example.com" },
+  "options_blacklist_add_btn": { "message": "Add" },
+  "options_blacklist_current_label": { "message": "Current Blacklist" },
+  "options_blacklist_save_btn": { "message": "Save Blacklist" },
+  "options_saving_loading": { "message": "Saving..." },
+  "options_saving_saved": { "message": "Saved" },
   "popup_title": { "message": "NWS Tools" },
   "popup_status_active": { "message": "Active" },
   "feature_batch_download_title": { "message": "Batch Image Download" },
@@ -246,15 +156,45 @@
   "placeholder_email": { "message": "example@email.com" },
   "btn_save_changes": { "message": "Save Changes" },
   "section_ai_model_title": { "message": "AI Model Configuration" },
-  "section_ai_model_desc": { "message": "Connect your preferred AI service to power intelligent analysis." },
-  "label_api_endpoint": { "message": "API Endpoint" },
+  "section_ai_model_desc": { "message": "Manage model configurations used for AI translation." },
+  "label_model_list": { "message": "Configured Models" },
+  "label_model_name": { "message": "Model Name" },
+  "placeholder_model_name": { "message": "e.g., the model name provided by the server" },
+  "label_api_endpoint": { "message": "API Endpoint (Base URL)" },
+  "placeholder_api_endpoint": { "message": "https://api.openai.com/v1" },
   "label_api_key": { "message": "API Key" },
+  "placeholder_api_key": { "message": "sk-..." },
+  "label_model_identifier": { "message": "Model Identifier" },
+  "placeholder_model_identifier": { "message": "e.g. the model identifier provided by the server" },
   "label_preferred_model": { "message": "Preferred Model" },
   "btn_connect_save": { "message": "Connect & Save" },
+  "btn_add_model": { "message": "Add New Model" },
+  "btn_save_model": { "message": "Save Model" },
+  "btn_cancel": { "message": "Cancel" },
+  "msg_no_models": { "message": "No models configured. Click the button below to add one." },
+  "msg_model_added": { "message": "Model added" },
+  "msg_model_updated": { "message": "Model updated" },
+  "msg_model_deleted": { "message": "Model deleted" },
+  "msg_confirm_delete_model": {
+    "message": "Are you sure you want to delete the model \"$1\"?",
+    "placeholders": {
+      "model": {
+        "content": "$1"
+      }
+    }
+  },
+  "msg_default_model_name": { "message": "Default Model" },
+  "validate_model_name_required": { "message": "Please enter model name" },
+  "validate_api_endpoint_required": { "message": "Please enter API endpoint" },
+  "validate_api_key_required": { "message": "Please enter API key" },
+  "validate_model_identifier_required": { "message": "Please enter model identifier" },
   "section_trans_settings_title": { "message": "Translation Settings" },
   "section_trans_settings_desc": { "message": "Customize your reading experience with multiple translation engines." },
   "label_target_lang": { "message": "Target Language" },
   "label_trans_engine": { "message": "Translation Engine" },
+  "label_default_model": { "message": "Default Translation Model" },
+  "option_select_model": { "message": "Select a model" },
+  "msg_model_not_configured": { "message": "Not Configured" },
   "label_trans_mode": { "message": "Translation Mode" },
   "label_concurrent_limit": { "message": "Concurrent Translation Limit" },
   "toggle_selection_trans_title": { "message": "Selection Translation" },
@@ -294,9 +234,6 @@
   "help_report_desc": { "message": "Encountered a problem? Submit a bug report to us." },
   "help_rate_title": { "message": "Rate Us" },
   "help_rate_desc": { "message": "If you like this tool, please rate us on the store!" },
-  "option_model_deepseek": { "message": "Deepseek-V3 (Recommended)" },
-  "option_model_gpt4o": { "message": "GPT-4o" },
-  "option_model_claude": { "message": "Claude 3.5 Sonnet" },
   "option_lang_zh": { "message": "Simplified Chinese" },
   "option_lang_en": { "message": "English" },
   "option_lang_ja": { "message": "Japanese" },
@@ -305,5 +242,255 @@
   "option_service_google": { "message": "Google Translate" },
   "option_service_deepl": { "message": "DeepL API" },
   "option_mode_bilingual": { "message": "Bilingual Mode" },
-  "option_mode_replace": { "message": "Replace Mode" }
+  "option_mode_replace": { "message": "Replace Mode" },
+  "popup_current_page": { "message": "Current page" },
+  "popup_action_unsupported": { "message": "This page doesn't support this action" },
+  "popup_download_desc": { "message": "Extract images from this page and pick downloads" },
+  "popup_highlight_desc": { "message": "Hover to inspect elements; right-click to copy selectors" },
+  "popup_translate_desc": { "message": "Replace or bilingual-translate page content" },
+  "popup_summary_desc": { "message": "Analyze the page and generate key takeaways" },
+  "popup_source_builder_title": { "message": "Add crawl source" },
+  "popup_source_builder_desc": { "message": "Analyze lists, fields, tags and rules on the current page, then import a crawl source." },
+  "popup_source_builder_btn": { "message": "Open" },
+  "nav_group_ai": { "message": "AI" },
+  "nav_group_security": { "message": "Security" },
+  "nav_group_more": { "message": "More" },
+  "nav_about": { "message": "About" },
+  "section_about_title": { "message": "About" },
+  "about_version_label": { "message": "Version" },
+  "about_shortcuts_title": { "message": "Chrome keyboard shortcuts" },
+  "about_shortcuts_desc": { "message": "View and customize extension shortcuts here" },
+  "about_github_title": { "message": "GitHub repository" },
+  "about_github_desc": { "message": "View source code, report issues" },
+  "btn_open": { "message": "Open" },
+  "toggle_viewport_trans_title": { "message": "Viewport auto-translate" },
+  "toggle_viewport_trans_desc": { "message": "Automatically translate page content when enabled" },
+  "toggle_paragraph_trans_title": { "message": "Paragraph translate button" },
+  "toggle_paragraph_trans_desc": { "message": "Show a translate button when hovering over translatable text blocks" },
+  "paragraph_translate_btn": { "message": "Translate" },
+  "paragraph_translate_aria": { "message": "Translate this paragraph" },
+  "blacklist_empty": { "message": "No blocked domains yet" },
+  "toast_save_success": { "message": "Settings saved" },
+  "toast_save_error": { "message": "Save failed. Please try again." },
+  "toast_load_error": { "message": "Failed to load settings. Refresh and try again." },
+  "btn_edit_model": { "message": "Edit" },
+  "btn_delete_model": { "message": "Delete" },
+  "btn_remove_blacklist": { "message": "Remove" },
+  "panel_page_analysis_title": { "message": "Page Analysis" },
+  "panel_status_generating": { "message": "Generating" },
+  "panel_status_done": { "message": "Done" },
+  "panel_status_error": { "message": "Error" },
+  "panel_btn_copy": { "message": "Copy" },
+  "panel_btn_copy_done": { "message": "Copied" },
+  "panel_btn_clear": { "message": "Clear" },
+  "panel_btn_resummarize": { "message": "Summarize Again" },
+  "panel_settings_aria": { "message": "Settings" },
+  "panel_empty_title": { "message": "Summarize This Page" },
+  "panel_empty_desc": { "message": "Click \"Summarize This Page\" to generate a structured AI summary of this page. If it fails, make sure your AI service is running and a model is configured in settings." },
+  "panel_empty_btn": { "message": "Summarize This Page" },
+  "panel_error_no_tab": { "message": "Could not access the active tab. Open a regular web page and try again." },
+  "panel_error_page_unsupported": { "message": "This page cannot accept summary requests (e.g. browser internal pages). Switch to a regular web page." },
+  "panel_error_send_failed": { "message": "Failed to send the summary request. Make sure this extension is loaded on the page and try again." },
+  "panel_error_generation": { "message": "Failed to generate summary:" },
+  "panel_foot_idle": { "message": "Ready" },
+  "panel_foot_generating": { "message": "Generating summary..." },
+  "panel_foot_done": { "message": "Summary complete" },
+  "panel_error_copy_failed": { "message": "Copy failed" },
+  "stepper_decrease": { "message": "Decrease" },
+  "stepper_increase": { "message": "Increase" },
+  "options_brand_subtitle": { "message": "Browser productivity tools" },
+  "label_target_lang_desc": { "message": "Page text will be translated into this language" },
+  "label_trans_engine_desc": { "message": "Service used to generate translations" },
+  "label_default_model_desc": { "message": "Model used for AI translation" },
+  "label_trans_mode_desc": { "message": "Choose how translations are displayed" },
+  "label_concurrent_limit_desc": { "message": "Number of segments processed at once; higher is faster" },
+  "options_save_note": { "message": "Changes sync to all pages automatically" },
+  "nav_general_settings": { "message": "General Settings" },
+  "label_ui_language": { "message": "Interface Language" },
+  "label_ui_language_desc": { "message": "Controls the display language of the extension. \"Follow browser\" uses Chrome's interface language." },
+  "option_ui_language_auto": { "message": "Follow browser" },
+  "option_ui_language_zh": { "message": "Chinese (Simplified)" },
+  "option_ui_language_en": { "message": "English" },
+  "common_close": { "message": "Close" },
+  "common_unknown_error": { "message": "Unknown error" },
+  "common_unsupported_action": { "message": "Unsupported action" },
+  "common_copy_success": { "message": "Copied" },
+  "common_copy_failed": { "message": "Copy failed" },
+  "common_loading": { "message": "Loading…" },
+  "common_download": { "message": "Download" },
+  "common_export": { "message": "Export" },
+  "common_save": { "message": "Save" },
+  "common_refresh_retry": { "message": "Please refresh the page and try again" },
+  "menu_open_side_panel": { "message": "Open Side Panel" },
+  "menu_save_as_markdown": { "message": "Save as Markdown" },
+  "menu_convert_to_vue": { "message": "Convert to Vue Component" },
+  "menu_copy_selector": { "message": "Copy Selector" },
+  "menu_copy_style": { "message": "Copy Style" },
+  "menu_options": { "message": "Options" },
+  "toolsbar_trigger_label": { "message": "NWS Tools" },
+  "site_download_json": { "message": "Download JSON" },
+  "site_enable_image_download": { "message": "Please enable the image download feature in the extension settings" },
+  "content_init_failed": { "message": "NWS Tools failed to initialize. Please refresh the page and try again." },
+  "translation_translating": { "message": "Translating…" },
+  "translation_done": { "message": "Translated" },
+  "translation_failed_short": { "message": "Failed" },
+  "translation_result_empty": { "message": "Translation result is empty" },
+  "translation_failed": { "message": "Translation failed. Please try again later." },
+  "translation_copy_both_title": { "message": "Copy source and translation" },
+  "translation_original_label": { "message": "Source" },
+  "translation_translated_label": { "message": "Translation" },
+  "download_image_button": { "message": "Download image" },
+  "download_src_missing": { "message": "Image source URL is missing" },
+  "download_download_started": { "message": "Image download started: $1" },
+  "download_fallback_used": { "message": "Downloaded using the fallback method: $1" },
+  "download_failed": { "message": "Image download failed: $1" },
+  "download_no_images": { "message": "No downloadable images found" },
+  "download_batch_started": { "message": "Starting batch download of $1 images" },
+  "download_batch_done": { "message": "Batch download complete: $1 succeeded, $2 failed" },
+  "summary_loading_generating": { "message": "Generating page summary..." },
+  "summary_loading_analyzing": { "message": "Analyzing page content..." },
+  "summary_loading_done": { "message": "Summary generation complete!" },
+  "summary_error_connection": { "message": "Cannot connect to the AI service\n\nPlease check:\n1. Whether the service is running\n2. Whether the endpoint address is correct (current: $1)\n3. Whether the network or firewall is blocking the connection" },
+  "summary_error_model_not_found": { "message": "AI model not found\n\nPlease check:\n1. Whether the model is loaded or downloaded\n2. Whether the model name is correct (current: $1)\n3. Whether the server provides this model" },
+  "summary_error_server": { "message": "AI service internal error\n\nCheck the service logs and confirm the model configuration" },
+  "summary_error_debug_title": { "message": "Debug info:" },
+  "summary_error_debug_type": { "message": "Error type:" },
+  "summary_error_debug_detail": { "message": "Error details:" },
+  "summary_error_check_panel": { "message": "Failed to generate summary. Please check the Side Panel for detailed error information." },
+  "summary_error_side_panel_failed": { "message": "Failed to open the Side Panel" },
+  "summary_error_runtime_unavailable": { "message": "Chrome runtime is unavailable" },
+  "highlight_selector_copied": { "message": "Selector copied: $1" },
+  "highlight_copy_selector_failed": { "message": "Failed to copy selector" },
+  "highlight_style_copied": { "message": "Style copied to clipboard" },
+  "highlight_copy_style_failed": { "message": "Failed to copy style" },
+  "highlight_md_title": { "message": "Element info" },
+  "highlight_md_selector": { "message": "Selector" },
+  "highlight_md_full_path": { "message": "Full path" },
+  "highlight_md_tag": { "message": "Tag" },
+  "highlight_md_text_content": { "message": "Text content" },
+  "highlight_md_style_section": { "message": "Style info" },
+  "highlight_md_generated_at": { "message": "Generated at" },
+  "highlight_load_jszip_failed": { "message": "Failed to load the JSZip library" },
+  "highlight_saved_as_markdown": { "message": "Element saved as Markdown" },
+  "highlight_save_failed": { "message": "Save failed" },
+  "highlight_vue_copied": { "message": "Vue component code copied to clipboard" },
+  "highlight_computed_style": { "message": "Computed style" },
+  "highlight_btn_copy_selector": { "message": "Copy selector" },
+  "highlight_btn_copy_style": { "message": "Copy computed style" },
+  "highlight_btn_save_markdown": { "message": "Save as Markdown" },
+  "highlight_btn_convert_vue": { "message": "Convert to Vue component" },
+  "translation_not_configured": { "message": "Translation model is not configured. Please select an AI model in settings." },
+  "nav_summary_settings": { "message": "Summary Settings" },
+  "label_summary_model": { "message": "Default Summary Model" },
+  "label_summary_model_desc": { "message": "Model used for AI summaries" },
+  "label_summary_language": { "message": "Summary Language" },
+  "label_summary_language_desc": { "message": "Language used for generated summaries" },
+  "option_summary_language_zh": { "message": "中文" },
+  "option_summary_language_en": { "message": "English" },
+  "summary_not_configured": { "message": "Summary model is not configured. Please select an AI model in settings." },
+  "ai_runtime_not_loaded": { "message": "Extension components are not loaded. Reload the extension from chrome://extensions and refresh the page." },
+  "nav_group_crawler": { "message": "Crawl Sources" },
+  "nav_crawler_settings": { "message": "Crawl Source Settings" },
+  "section_crawler_title": { "message": "Crawl Source Settings" },
+  "section_crawler_desc": { "message": "Configure the crawl source connection, AI assistance, and import history." },
+  "card_crawler_conn_title": { "message": "Hermes Connection" },
+  "label_crawler_baseurl": { "message": "Service URL" },
+  "label_crawler_baseurl_desc": { "message": "Base URL of the crawl source service; http/https only" },
+  "placeholder_crawler_baseurl": { "message": "https://hermes.example.com" },
+  "label_crawler_token": { "message": "Access Token" },
+  "label_crawler_token_desc": { "message": "Auth token for import requests; optional" },
+  "placeholder_crawler_token": { "message": "Access token (optional)" },
+  "btn_crawler_save": { "message": "Save Connection" },
+  "crawler_conn_saved": { "message": "Connection info saved" },
+  "crawler_conn_invalid_url": { "message": "Invalid service URL. Only http/https are supported" },
+  "crawler_conn_baseurl_required": { "message": "Service URL is required" },
+  "crawler_conn_cleared": { "message": "Connection info cleared. Status: not configured" },
+  "crawler_conn_hint_configured": {
+    "message": "Configured: $1",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
+  },
+  "crawler_conn_hint_unconfigured": { "message": "Not configured" },
+  "crawler_conn_hint_no_token": { "message": " (token not configured)" },
+  "card_crawler_ai_title": { "message": "AI Assistance" },
+  "label_crawler_ai_enabled": { "message": "Enable AI Assistance" },
+  "label_crawler_ai_enabled_desc": { "message": "Use AI to analyze page structure and rules when crawling" },
+  "label_crawler_ai_model": { "message": "AI Model" },
+  "label_crawler_ai_model_desc": { "message": "Model used for AI assistance; automatically picks the first configured model by default" },
+  "option_crawler_ai_model_auto": { "message": "Auto (first configured model)" },
+  "label_crawler_ai_samples": { "message": "Send Sample Values" },
+  "label_crawler_ai_samples_desc": { "message": "Include page sample values during analysis for better accuracy" },
+  "label_crawler_ai_threshold": { "message": "Adoption Threshold" },
+  "label_crawler_ai_threshold_desc": { "message": "Minimum confidence for AI results; lower values are not adopted" },
+  "card_crawler_history_title": { "message": "Import History" },
+  "card_crawler_history_desc": { "message": "Recent successful import records, up to 20 entries" },
+  "crawler_history_empty": { "message": "No import history yet" },
+  "crawler_history_name_missing": { "message": "Untitled" },
+  "crawler_history_scheduled": { "message": "Scheduled" },
+  "crawler_history_time_unknown": { "message": "Unknown time" },
+  "btn_crawler_history_clear": { "message": "Clear History" },
+  "crawler_history_cleared": { "message": "Import history cleared" },
+  "confirm_crawler_history_clear": { "message": "Clear the import history? This cannot be undone." },
+  "sb_ai_title": { "message": "AI-Assisted Fill" },
+  "sb_ai_desc": { "message": "Generate list selectors and field mappings from the current page structure; edit them freely after filling." },
+  "sb_ai_intent_placeholder": { "message": "Optional: describe the crawl intent, e.g. news list, title + link + publish time, every hour" },
+  "sb_ai_generate": { "message": "Generate & Fill with AI" },
+  "sb_ai_undo": { "message": "Undo AI Changes" },
+  "sb_ai_open_settings": { "message": "Open Settings" },
+  "sb_ai_status_ready": { "message": "Ready" },
+  "sb_ai_status_disabled": { "message": "AI assistance is disabled in settings." },
+  "sb_ai_status_no_model": { "message": "No AI model configured. Add one in settings first." },
+  "sb_ai_status_collecting": { "message": "Collecting page structure…" },
+  "sb_ai_status_requesting": { "message": "Requesting AI suggestions…" },
+  "sb_ai_status_applied": { "message": "AI suggestions filled. Please verify." },
+  "sb_ai_status_no_candidates": { "message": "No candidate list recognized. Pick a list item on the page first." },
+  "sb_ai_status_undo_done": { "message": "AI changes reverted." },
+  "sb_ai_error_permission": { "message": "Permission to access the AI service domain was denied." },
+  "sb_ai_error_timeout": { "message": "AI request timed out. Try again later." },
+  "sb_ai_error_network": { "message": "Network error: cannot reach the AI service." },
+  "sb_ai_error_http": { "message": "The AI service returned an HTTP error. Check the model configuration." },
+  "sb_ai_error_parse": { "message": "The AI response could not be parsed as JSON." },
+  "sb_ai_error_generic": { "message": "AI request failed. Try again later." },
+  "sb_ai_preview_hint": { "message": "Verify with a real preview before saving and importing." },
+  "sb_ai_applied_label": { "message": "Filled:" },
+  "sb_ai_skipped_label": { "message": "Skipped:" },
+  "sb_ai_no_model_hint": { "message": "Select or add a model under Settings → Crawl Sources → AI Assistance first." },
+  "sb_ai_raw_label": { "message": "Raw AI response" },
+  "sb_ai_test": { "message": "Test Crawl" },
+  "sb_ai_status_testing": { "message": "Test crawling…" },
+  "sb_ai_status_permission": { "message": "Requesting permission for the AI service domain…" },
+  "sb_ai_test_empty": { "message": "No list items were crawled." },
+  "sb_ai_test_error": { "message": "Test crawl failed." },
+  "sb_ai_test_list_only": { "message": "Only the list was tested. Configure a child-page link rule and test again." },
+  "sb_ai_test_detail_title": { "message": "Detail title" },
+  "sb_ai_test_detail_content": { "message": "Detail content" },
+  "sb_ai_test_detail_date": { "message": "Detail date" },
+  "sb_ai_test_record": { "message": "Record" },
+  "sb_ai_status_test_done": { "message": "Test complete" },
+  "sb_ai_label_item_selector": { "message": "List selector" },
+  "sb_ai_label_name": { "message": "Name" },
+  "sb_ai_label_kind": { "message": "Content type" },
+  "sb_ai_label_archetype": { "message": "Page archetype" },
+  "sb_ai_label_trigger": { "message": "Trigger frequency" },
+  "sb_ai_label_depth": { "message": "Child-page depth" },
+  "sb_ai_label_field": { "message": "Field" },
+  "sb_ai_label_link_rule": { "message": "Child-page link rule" },
+  "sb_ai_label_filters": { "message": "Filter rule" },
+  "sb_ai_applied_count": { "message": "Filled ($1 items):" },
+  "sb_ai_skipped_count": { "message": "Skipped ($1 items):" },
+  "sb_ai_skip_name_not_empty": { "message": "Name already set, not overwritten" },
+  "sb_ai_skip_empty_value": { "message": "Empty value" },
+  "sb_ai_skip_no_option": { "message": "No matching option" },
+  "sb_ai_skip_select_missing": { "message": "Control not found" },
+  "sb_ai_skip_not_number": { "message": "Not a number" },
+  "sb_ai_skip_empty_filter": { "message": "Empty filter rule" },
+  "sb_ai_skip_duplicate": { "message": "Rule already exists" },
+  "sb_ai_next_preview": { "message": "Next: Real Preview" },
+  "sb_ai_test_result_title": { "message": "Test crawl results ($1 records)" },
+  "sb_ai_test_list_title": { "message": "List title" },
+  "sb_ai_test_list_link": { "message": "Link" },
+  "sb_ai_test_detail_source": { "message": "Subpage source" }
 }

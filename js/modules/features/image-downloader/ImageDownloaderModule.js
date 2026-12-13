@@ -36,6 +36,7 @@ class ImageDownloaderModule extends ModuleBase {
         });
 
         this.processedImages = new WeakSet();
+        this.pendingImages = new WeakSet();
         this.observer = null;
         this.configManager = null;
         this.view = null;
@@ -48,6 +49,7 @@ class ImageDownloaderModule extends ModuleBase {
         this.notification = window.NWSModules?.NotificationModule;
 
         if (!this.chromeSettings) {
+            // 内部初始化错误：ModuleBase.initialize 捕获后仅 console.error，不面向用户展示，保留中文原文。
             throw new Error('ChromeSettingsModule 依赖未找到');
         }
 
@@ -84,6 +86,10 @@ class ImageDownloaderModule extends ModuleBase {
             this.view = new ImageDownloaderView({
                 getConfig: () => this.config,
                 onDownload: (img) => this.downloadImage(img),
+                // 图片被宿主页面移除后撤销处理标记，节点若被重新插回可再次注入按钮
+                onImageDetached: (img) => {
+                    this.processedImages.delete(img);
+                },
                 safeQuerySelectorAll: imageSafeQuerySelectorAll
             });
         }
@@ -115,6 +121,7 @@ class ImageDownloaderModule extends ModuleBase {
             
             // 清理其他引用
             this.processedImages = new WeakSet();
+            this.pendingImages = new WeakSet();
             this.view = null;
             this.service = null;
             
@@ -131,6 +138,8 @@ class ImageDownloaderModule extends ModuleBase {
     async onDisable() {
         this.removeAllDownloadButtons();
         this.stopImageObserver();
+        // 清空处理记录，否则再次启用时所有图片都被判定为已处理，按钮不会重新注入
+        this.processedImages = new WeakSet();
     }
 
     /**
@@ -165,32 +174,69 @@ class ImageDownloaderModule extends ModuleBase {
      * @param {HTMLImageElement} img 图片元素
      */
     async processImage(img) {
-        if (this.processedImages.has(img)) return;
+        if (!img || this.processedImages.has(img) || this.pendingImages.has(img)) return;
 
-        // 等待图片加载完成
-        if (!img.complete) {
-            await new Promise((resolve) => {
-                img.onload = resolve;
-                img.onerror = resolve;
-                // 设置超时避免无限等待
-                setTimeout(resolve, 5000);
-            });
+        // 并发去重：等待加载期间重复调用会为同一个 img 注入多个遮罩（按钮叠影）
+        this.pendingImages.add(img);
+
+        try {
+            // 等待图片加载完成
+            if (!img.complete) {
+                await this.waitForImage(img);
+            }
+
+            // 等待期间宿主页面（x.com 等 SPA）可能已回收该节点
+            if (!img.isConnected) return;
+
+            // 等待期间模块可能已被禁用
+            if (!this.enabled) return;
+
+            // 检查图片是否符合条件
+            if (!this.shouldProcessImage(img)) {
+                return;
+            }
+
+            // 标记为已处理
+            this.processedImages.add(img);
+
+            // 添加下载按钮
+            if (this.config.showDownloadButton) {
+                this.addDownloadButton(img);
+            }
+
+            this.emit('imageProcessed', { img });
+        } finally {
+            this.pendingImages.delete(img);
         }
+    }
 
-        // 检查图片是否符合条件
-        if (!this.shouldProcessImage(img)) {
-            return;
-        }
+    /**
+     * 等待图片加载，带超时与监听器清理
+     * @param {HTMLImageElement} img 图片元素
+     * @returns {Promise<void>}
+     */
+    waitForImage(img) {
+        return new Promise((resolve) => {
+            let timer = null;
 
-        // 标记为已处理
-        this.processedImages.add(img);
+            const done = () => {
+                if (timer) clearTimeout(timer);
+                img.removeEventListener('load', done);
+                img.removeEventListener('error', done);
+                resolve();
+            };
 
-        // 添加下载按钮
-        if (this.config.showDownloadButton) {
-            this.addDownloadButton(img);
-        }
+            img.addEventListener('load', done);
+            img.addEventListener('error', done);
 
-        this.emit('imageProcessed', { img });
+            if (img.complete) {
+                done();
+                return;
+            }
+
+            // 设置超时避免无限等待
+            timer = setTimeout(done, 5000);
+        });
     }
 
     /**
@@ -199,6 +245,11 @@ class ImageDownloaderModule extends ModuleBase {
      * @returns {boolean}
      */
     shouldProcessImage(img) {
+        // 已从文档中移除的图片（SPA 回收节点）不再处理
+        if (!img || !img.isConnected) {
+            return false;
+        }
+
         // 检查图片尺寸
         const rect = img.getBoundingClientRect();
         if (rect.width < this.config.minImageSize || rect.height < this.config.minImageSize) {

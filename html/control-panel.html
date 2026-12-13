@@ -3,544 +3,486 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title data-i18n="panel_title">NWS AI 助手</title>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-
-        :root {
-            --bg-primary: #ffffff;
-            --bg-secondary: #f7f7f8;
-            --bg-sidebar: #f9f9f9;
-            --border-color: #e5e5e5;
-            --text-primary: #343541;
-            --text-secondary: #6e6e80;
-            --accent-color: #10a37f;
-            --accent-hover: #0d8c6d;
-            --message-user-bg: #f7f7f8;
-            --message-ai-bg: #ffffff;
-            --code-bg: #f6f8fa;
-            --shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-        }
-
-        /* 顶部导航栏 */
-        .chat-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 12px 16px;
-            border-bottom: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            flex-shrink: 0;
-        }
-
-        .chat-header-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .chat-header-title {
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        .chat-header-subtitle {
-            font-size: 12px;
-            color: var(--text-secondary);
-        }
-
-        .chat-header-actions {
-            display: flex;
-            gap: 8px;
-        }
-
-        .header-btn {
-            width: 32px;
-            height: 32px;
-            border: none;
-            background: transparent;
-            border-radius: 8px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--text-secondary);
-            transition: all 0.2s;
-        }
-
-        .header-btn:hover {
-            background: var(--bg-secondary);
-            color: var(--text-primary);
-        }
-
-        /* 消息列表区域 */
-        .chat-messages {
-            flex: 1;
-            overflow-y: auto;
-            padding: 0;
-            scroll-behavior: smooth;
-        }
-
-        .chat-messages::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        .chat-messages::-webkit-scrollbar-track {
-            background: transparent;
-        }
-
-        .chat-messages::-webkit-scrollbar-thumb {
-            background: #c1c1c1;
-            border-radius: 4px;
-        }
-
-        .message {
-            display: flex;
-            gap: 16px;
-            padding: 20px 16px;
-            border-bottom: 1px solid var(--border-color);
-        }
-
-        .message.user {
-            background: var(--message-user-bg);
-        }
-
-        .message.ai {
-            background: var(--message-ai-bg);
-        }
-
-        .message-avatar {
-            width: 28px;
-            height: 28px;
-            border-radius: 4px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 14px;
-            flex-shrink: 0;
-        }
-
-        .message.user .message-avatar {
-            background: var(--accent-color);
-            color: white;
-        }
-
-        .message.ai .message-avatar {
-            background: #e3d5f7;
-            color: #7c3aed;
-        }
-
-        .message-content {
-            flex: 1;
-            line-height: 1.6;
-            font-size: 15px;
-            color: var(--text-primary);
-        }
-
-        .message-content p {
-            margin-bottom: 12px;
-        }
-
-        .message-content p:last-child {
-            margin-bottom: 0;
-        }
-
-        /* Markdown 样式 */
-        .message-content h1,
-        .message-content h2,
-        .message-content h3 {
-            margin: 16px 0 12px 0;
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        .message-content h1 { font-size: 20px; }
-        .message-content h2 { font-size: 18px; }
-        .message-content h3 { font-size: 16px; }
-
-        .message-content ul,
-        .message-content ol {
-            margin: 12px 0;
-            padding-left: 24px;
-        }
-
-        .message-content li {
-            margin-bottom: 6px;
-        }
-
-        .message-content code {
-            background: var(--code-bg);
-            padding: 2px 6px;
-            border-radius: 4px;
-            font-family: "SF Mono", Monaco, "Cascadia Code", monospace;
-            font-size: 13px;
-            color: #e83e8c;
-        }
-
-        .message-content pre {
-            background: #1e1e1e;
-            color: #d4d4d4;
-            padding: 16px;
-            border-radius: 8px;
-            overflow-x: auto;
-            margin: 12px 0;
-        }
-
-        .message-content pre code {
-            background: transparent;
-            color: inherit;
-            padding: 0;
-        }
-
-        .message-content blockquote {
-            border-left: 4px solid var(--accent-color);
-            background: var(--bg-secondary);
-            margin: 12px 0;
-            padding: 12px 16px;
-            border-radius: 0 8px 8px 0;
-            color: var(--text-secondary);
-        }
-
-        .message-content strong {
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-
-        .message-content a {
-            color: var(--accent-color);
-            text-decoration: none;
-        }
-
-        .message-content a:hover {
-            text-decoration: underline;
-        }
-
-        .message-content table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 12px 0;
-            font-size: 14px;
-        }
-
-        .message-content th,
-        .message-content td {
-            padding: 10px 12px;
-            border: 1px solid var(--border-color);
-            text-align: left;
-        }
-
-        .message-content th {
-            background: var(--bg-secondary);
-            font-weight: 600;
-        }
-
-        /* 思考内容样式 */
-        .think-content {
-            background: #f0f9ff;
-            border: 1px solid #bae6fd;
-            border-radius: 8px;
-            padding: 12px 16px;
-            margin: 12px 0;
-            font-size: 14px;
-            color: #0369a1;
-        }
-
-        .think-content::before {
-            content: "💭 思考过程";
-            display: block;
-            font-weight: 600;
-            margin-bottom: 8px;
-            color: #0284c7;
-        }
-
-        /* 底部输入区域 */
-        .chat-input-container {
-            border-top: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            padding: 16px;
-            flex-shrink: 0;
-        }
-
-        .chat-input-wrapper {
-            display: flex;
-            gap: 12px;
-            align-items: flex-end;
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-color);
-            border-radius: 12px;
-            padding: 12px;
-        }
-
-        .chat-input {
-            flex: 1;
-            border: none;
-            background: transparent;
-            resize: none;
-            font-size: 15px;
-            line-height: 1.5;
-            color: var(--text-primary);
-            outline: none;
-            max-height: 120px;
-            min-height: 24px;
-            font-family: inherit;
-        }
-
-        .chat-input::placeholder {
-            color: var(--text-secondary);
-        }
-
-        .chat-send-btn {
-            width: 32px;
-            height: 32px;
-            border: none;
-            background: var(--accent-color);
-            color: white;
-            border-radius: 8px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s;
-            flex-shrink: 0;
-        }
-
-        .chat-send-btn:hover {
-            background: var(--accent-hover);
-        }
-
-        .chat-send-btn:disabled {
-            background: #d1d5db;
-            cursor: not-allowed;
-        }
-
-        /* 快捷操作按钮 */
-        .quick-actions {
-            display: flex;
-            gap: 8px;
-            padding: 8px 16px;
-            overflow-x: auto;
-            border-bottom: 1px solid var(--border-color);
-            background: var(--bg-secondary);
-            flex-shrink: 0;
-        }
-
-        .quick-actions::-webkit-scrollbar {
-            display: none;
-        }
-
-        .quick-action-btn {
-            white-space: nowrap;
-            padding: 6px 12px;
-            border: 1px solid var(--border-color);
-            background: var(--bg-primary);
-            border-radius: 16px;
-            font-size: 13px;
-            color: var(--text-secondary);
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .quick-action-btn:hover {
-            border-color: var(--accent-color);
-            color: var(--accent-color);
-        }
-
-        /* 加载动画 */
-        .typing-indicator {
-            display: flex;
-            gap: 4px;
-            padding: 4px 0;
-        }
-
-        .typing-indicator span {
-            width: 8px;
-            height: 8px;
-            background: var(--accent-color);
-            border-radius: 50%;
-            animation: typing 1.4s infinite ease-in-out both;
-        }
-
-        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
-        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
-
-        @keyframes typing {
-            0%, 80%, 100% { transform: scale(0); }
-            40% { transform: scale(1); }
-        }
-
-        /* 流式消息样式 */
-        .stream-message .message-content {
-            position: relative;
-        }
-
-        .stream-cursor {
-            display: inline-block;
-            color: var(--accent-color);
-            animation: blink 1s infinite;
-            margin-left: 2px;
-        }
-
-        @keyframes blink {
-            0%, 50% { opacity: 1; }
-            51%, 100% { opacity: 0; }
-        }
-
-        .stream-message.is-done .stream-cursor {
-            display: none;
-        }
-
-        /* 空状态 */
-        .empty-state {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            height: 100%;
-            padding: 40px;
-            text-align: center;
-            color: var(--text-secondary);
-        }
-
-        .empty-state-icon {
-            font-size: 48px;
-            margin-bottom: 16px;
-            opacity: 0.5;
-        }
-
-        .empty-state-title {
-            font-size: 18px;
-            font-weight: 600;
-            color: var(--text-primary);
-            margin-bottom: 8px;
-        }
-
-        .empty-state-desc {
-            font-size: 14px;
-            max-width: 280px;
-        }
-
-        /* 欢迎消息 */
-        .welcome-message {
-            padding: 24px 16px;
-            text-align: center;
-        }
-
-        .welcome-message h2 {
-            font-size: 24px;
-            font-weight: 600;
-            margin-bottom: 8px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
-
-        .welcome-message p {
-            color: var(--text-secondary);
-            font-size: 14px;
-        }
-
-        /* 消息操作按钮 */
-        .message-actions {
-            display: flex;
-            gap: 8px;
-            margin-top: 8px;
-            opacity: 0;
-            transition: opacity 0.2s;
-        }
-
-        .message:hover .message-actions {
-            opacity: 1;
-        }
-
-        .message-action-btn {
-            padding: 4px 8px;
-            border: none;
-            background: transparent;
-            color: var(--text-secondary);
-            font-size: 12px;
-            cursor: pointer;
-            border-radius: 4px;
-            transition: all 0.2s;
-        }
-
-        .message-action-btn:hover {
-            background: var(--bg-secondary);
-            color: var(--text-primary);
-        }
-    </style>
+    <title data-i18n="panel_page_analysis_title">页面分析</title>
+    <link rel="stylesheet" href="../css/tokens.css">
+    <link rel="stylesheet" href="../css/ui.css">
+    <link rel="stylesheet" href="../css/panel.css">
+    <link rel="stylesheet" href="../css/crawler-sources.css">
 </head>
 <body>
-    <!-- 顶部导航 -->
-    <header class="chat-header">
-        <div class="chat-header-left">
-            <div>
-                <div class="chat-header-title">NWS AI 助手</div>
-                <div class="chat-header-subtitle">页面智能分析</div>
+    <div class="nws-panel">
+        <!-- 顶部：标识 + 页面上下文 + 设置 -->
+        <header class="nws-panel-header">
+            <div class="nws-panel-brand">
+                <span class="nws-mono" aria-hidden="true">N</span>
+                <h1 class="nws-panel-title" data-i18n="panel_page_analysis_title">页面分析</h1>
             </div>
-        </div>
-        <div class="chat-header-actions">
-            <button class="header-btn" onclick="clearChat()" title="清空对话">
-                <i class="fas fa-trash-alt"></i>
+            <div class="nws-panel-context" id="panelContext" title="" hidden>
+                <span class="nws-panel-context-dot" aria-hidden="true"></span>
+                <span class="nws-panel-context-title" id="panelContextTitle"></span>
+                <span class="nws-panel-context-host" id="panelContextHost"></span>
+            </div>
+            <button class="nws-panel-iconbtn" id="btnSettings" type="button" aria-label="设置" data-i18n-title="panel_settings_aria">
+                <svg class="nws-icon-md" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 0-2 2 2 2 0 0 0 2 2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
             </button>
-            <button class="header-btn" onclick="refreshAnalysis()" title="重新分析">
-                <i class="fas fa-sync-alt"></i>
-            </button>
-            <button class="header-btn" onclick="openSettings()" title="设置">
-                <i class="fas fa-cog"></i>
-            </button>
-        </div>
-    </header>
+        </header>
 
-    <!-- 快捷操作 -->
-    <div class="quick-actions">
-        <button class="quick-action-btn" onclick="sendQuickMessage('总结当前页面')">📋 总结页面</button>
-        <button class="quick-action-btn" onclick="sendQuickMessage('提取关键信息')">🔍 提取信息</button>
-        <button class="quick-action-btn" onclick="sendQuickMessage('分析页面结构')">🏗️ 分析结构</button>
-        <button class="quick-action-btn" onclick="sendQuickMessage('优化建议')">💡 优化建议</button>
-    </div>
+        <!-- 视图切换：摘要 / 添加源 -->
+        <nav class="nws-cs-tabs" role="tablist" aria-label="面板视图">
+            <button type="button" role="tab" id="tabViewSummary" class="nws-cs-tab" aria-selected="true" aria-controls="panelViewSummary">摘要</button>
+            <button type="button" role="tab" id="tabViewCrawler" class="nws-cs-tab" aria-selected="false" aria-controls="panelViewCrawler">添加源</button>
+        </nav>
 
-    <!-- 消息列表 -->
-    <div class="chat-messages" id="chatMessages">
-        <div class="welcome-message">
-            <h2>👋 你好！我是 NWS AI 助手</h2>
-            <p>我可以帮你分析页面内容、提取关键信息、生成摘要等。<br>点击上方快捷按钮或直接在下方输入你的问题。</p>
+        <!-- 视图一：摘要（空状态 / 流式摘要，DOM 与行为保持不变） -->
+        <div class="nws-panel-view" id="panelViewSummary" role="tabpanel" aria-labelledby="tabViewSummary">
+            <main class="nws-panel-main" id="panelMain">
+                <section class="nws-empty nws-panel-empty" id="panelEmpty">
+                    <svg class="nws-panel-empty-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M38 6H14a6 6 0 0 0-6 6v40a6 6 0 0 0 6 6h36a6 6 0 0 0 6-6V24z"></path>
+                        <polyline points="38 6 38 24 56 24"></polyline>
+                        <line x1="42" y1="34" x2="18" y2="34"></line>
+                        <line x1="42" y1="42" x2="18" y2="42"></line>
+                        <line x1="30" y1="50" x2="18" y2="50"></line>
+                    </svg>
+                    <div class="nws-empty-title" data-i18n="panel_empty_title">总结当前页面</div>
+                    <p class="nws-empty-desc" data-i18n="panel_empty_desc">点击「总结当前页面」，AI 将生成当前页面的结构化摘要。如生成失败，请确认 AI 服务已启动且已在设置中配置模型。</p>
+                    <button class="nws-btn nws-btn-primary" id="btnSummarizeEmpty" type="button">
+                        <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><line x1="10" y1="9" x2="8" y2="9"></line></svg>
+                        <span data-i18n="panel_empty_btn">总结当前页面</span>
+                    </button>
+                </section>
+
+                <div class="nws-panel-stream" id="panelStream" hidden>
+                    <div class="nws-panel-statusbar">
+                        <span class="nws-panel-status" id="panelStatus" role="status" aria-live="polite"></span>
+                        <button class="nws-btn nws-btn-ghost nws-btn-sm" id="btnCopy" type="button">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                            <span data-i18n="panel_btn_copy">复制</span>
+                        </button>
+                        <button class="nws-btn nws-btn-ghost nws-btn-sm" id="btnClear" type="button">
+                            <svg class="nws-icon-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
+                            <span data-i18n="panel_btn_clear">清空</span>
+                        </button>
+                    </div>
+                    <article class="nws-panel-doc" id="panelDoc"></article>
+                </div>
+            </main>
         </div>
-    </div>
 
-    <!-- 输入区域 -->
-    <div class="chat-input-container">
-        <div class="chat-input-wrapper">
-            <textarea 
-                class="chat-input" 
-                id="chatInput" 
-                placeholder="输入消息..." 
-                rows="1"
-                onkeydown="handleKeyDown(event)"
-                oninput="autoResize(this)"
-            ></textarea>
-            <button class="chat-send-btn" id="sendBtn" onclick="sendMessage()">
-                <i class="fas fa-paper-plane"></i>
+        <!-- 视图二：添加源（绑定浏览器当前标签页，全部真实数据，无 mock） -->
+        <section class="nws-sb-view" id="panelViewCrawler" role="tabpanel" aria-labelledby="tabViewCrawler" hidden>
+            <div class="nws-sb-scroll" id="sbScroll">
+                <!-- 源页/子页模式提示（子页模式 banner + 页面切换提示） -->
+                <p class="nws-sb-childbanner" id="sbChildBanner" role="status" hidden></p>
+                <div class="nws-sb-pageswitch" id="sbPageSwitchBanner" hidden></div>
+                <!-- 页面卡：当前标签页绑定状态 -->
+                <section class="nws-sb-pagecard" id="sbPageCard" aria-label="当前页面">
+                    <div class="nws-sb-pagecard-head">
+                        <span class="nws-sb-pagecard-status" id="sbPageCardStatus" data-state="warn" role="status">未连接</span>
+                        <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="sbBtnReload">重新读取</button>
+                        <button type="button" class="nws-btn nws-btn-primary nws-btn-sm" id="sbBtnAnalyze">分析当前页</button>
+                    </div>
+                    <div class="nws-sb-pagecard-body" id="sbPageCardBody" hidden>
+                        <div class="nws-sb-pagecard-title">
+                            <img class="nws-sb-pagecard-favicon" id="sbPageFavicon" alt="" hidden>
+                            <span class="nws-sb-pagecard-name" id="sbPageTitle"></span>
+                        </div>
+                        <p class="nws-sb-pagecard-url" id="sbPageUrl"></p>
+                        <div class="nws-sb-pagecard-meta">
+                            <span>路径 <code id="sbPagePath"></code></span>
+                            <span>主机 <code id="sbPageHost"></code></span>
+                        </div>
+                    </div>
+                    <p class="nws-sb-pagecard-empty" id="sbPageCardEmpty" hidden></p>
+                    <p class="nws-sb-warn" id="sbPickHint" role="status" aria-live="polite" hidden></p>
+                </section>
+
+                <!-- AI 辅助填写：采集页面结构 → background AI 代理 → 回填表单（可撤销，不自动提交） -->
+                <section class="nws-sb-ai" id="sbAiAssistant" aria-labelledby="sbAiTitle">
+                    <div class="nws-sb-ai-head">
+                        <h3 id="sbAiTitle" data-i18n="sb_ai_title">AI 辅助填写</h3>
+                        <span class="nws-sb-ai-status" id="sbAiStatus" role="status"></span>
+                    </div>
+                    <p class="nws-sb-ai-desc" data-i18n="sb_ai_desc">根据当前页面结构生成列表选择器与字段映射，填充后可自行修改。</p>
+                    <textarea class="nws-sb-ai-intent" id="sbAiIntent" rows="2" data-i18n-placeholder="sb_ai_intent_placeholder" placeholder="可选：描述抓取需求，例如新闻列表、标题+链接+发布时间、每小时一次"></textarea>
+                    <div class="nws-sb-ai-actions">
+                        <button type="button" class="nws-btn nws-btn-primary" id="sbAiGenerate" data-i18n="sb_ai_generate">AI 生成并填充</button>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbAiTest" data-i18n="sb_ai_test">测试抓取</button>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbAiNext" hidden data-i18n="sb_ai_next_preview">下一步：真实预览</button>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbAiUndo" hidden data-i18n="sb_ai_undo">撤销 AI 修改</button>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbAiSettings" hidden data-i18n="sb_ai_open_settings">打开设置</button>
+                    </div>
+                    <div class="nws-sb-ai-result" id="sbAiResult" hidden></div>
+                    <div class="nws-sb-ai-test-result" id="sbAiTestResult" hidden></div>
+                </section>
+
+                <!-- 子页卡：子页模式显示（源列表页 + 当前子页双卡中的第二卡） -->
+                <section class="nws-sb-pagecard nws-sb-pagecard-child" id="sbChildCard" aria-label="当前子页" hidden>
+                    <div class="nws-sb-pagecard-head">
+                        <span class="nws-sb-pagecard-status" data-state="ok">子页</span>
+                        <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="sbback">返回列表页</button>
+                    </div>
+                    <div class="nws-sb-pagecard-body">
+                        <div class="nws-sb-pagecard-title">
+                            <span class="nws-sb-pagecard-name" data-role="sbchildtitle"></span>
+                        </div>
+                        <p class="nws-sb-pagecard-url" data-role="sbchildurl"></p>
+                    </div>
+                </section>
+
+                <!-- 选择列表 -->
+                <section class="nws-sb-group" data-sb-group="list">
+                    <h2 class="nws-sb-group-title">1. 选择列表</h2>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbItemSelector">列表选择器 CSS *</label>
+                        <div class="nws-sb-inline">
+                            <input type="text" class="nws-input nws-sb-mono" id="sbItemSelector" autocomplete="off" placeholder=".news-list li">
+                            <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnPickList">在页面上选择列表项</button>
+                        </div>
+                        <p class="nws-field-hint">多命中时，每个命中产出一条记录。</p>
+                        <p class="nws-field-error" data-sb-error="item_selector" hidden></p>
+                    </div>
+                    <div id="sbCandidates" hidden>
+                        <p class="nws-field-label">候选列表</p>
+                        <div class="nws-sb-cands" id="sbCandidatesList"></div>
+                        <p class="nws-field-hint" id="sbCandidatesEmpty" hidden></p>
+                    </div>
+                </section>
+
+                <!-- 过滤标签 -->
+                <section class="nws-sb-group" data-sb-group="tags">
+                    <h2 class="nws-sb-group-title">2. 过滤标签</h2>
+                    <p class="nws-field-hint">点击页面标签切换 包含 / 排除 / 忽略。本地过滤，不随导入提交。</p>
+                    <div class="nws-sb-tagchips" id="sbTagChips"></div>
+                    <p class="nws-field-hint" id="sbTagChipsEmpty" hidden>暂无页面标签。</p>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbTagFieldName">标签元素字段映射（可选）</label>
+                        <div class="nws-sb-inline">
+                            <input type="text" class="nws-input" id="sbTagFieldName" autocomplete="off" placeholder="字段名，如 tags">
+                            <span class="nws-sb-inline-hint">映射页面标签元素</span>
+                        </div>
+                    </div>
+                    <div class="nws-field" id="sbTagFieldWrap" hidden>
+                        <label class="nws-field-label" for="sbTagFieldSelector">标签选择器（相对列表项）</label>
+                        <input type="text" class="nws-input nws-sb-mono" id="sbTagFieldSelector" autocomplete="off" placeholder=".tag-list a">
+                    </div>
+                </section>
+
+                <!-- 过滤规则 -->
+                <section class="nws-sb-group" data-sb-group="filters">
+                    <h2 class="nws-sb-group-title">3. 过滤规则</h2>
+                    <p class="nws-field-hint">进入 template.filters，抽取前移除匹配节点。</p>
+                    <div class="nws-sb-filtergrid" id="sbCommonFilters" role="group" aria-label="常用过滤节点"></div>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbCustomFilter">自定义 CSS（回车添加）</label>
+                        <input type="text" class="nws-input nws-sb-mono" id="sbCustomFilter" autocomplete="off" placeholder=".top-ad">
+                    </div>
+                    <div class="nws-sb-inline">
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnPickFilter">页面选择要移除的节点</button>
+                    </div>
+                    <div class="nws-sb-tagchips" id="sbFilterPick"></div>
+                </section>
+
+                <!-- 字段映射 -->
+                <section class="nws-sb-group" data-sb-group="fields">
+                    <h2 class="nws-sb-group-title">4. 字段映射</h2>
+                    <p class="nws-field-hint">选择器相对列表项；token：@text/@html/@href/@datetime/@x。</p>
+                    <div class="nws-sb-rows" id="sbFields"></div>
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnAddField">添加字段</button>
+                    <p class="nws-field-error" data-sb-error="fields" hidden></p>
+                </section>
+
+                <!-- 真实预览 -->
+                <section class="nws-sb-group" data-sb-group="preview">
+                    <h2 class="nws-sb-group-title">5. 真实预览</h2>
+                    <p class="nws-sb-preview-count" id="sbPreviewCount" role="status" aria-live="polite"></p>
+                    <p class="nws-field-error" data-sb-error="preview" hidden></p>
+                    <p class="nws-field-error" id="sbPreviewError" hidden></p>
+                    <div class="nws-sb-tablewrap" id="sbPreviewTableWrap" hidden>
+                        <table class="nws-sb-table" id="sbPreviewTable"></table>
+                    </div>
+                    <p class="nws-field-hint" id="sbPreviewEmpty" hidden></p>
+                    <div class="nws-sb-detail-preview" id="sbDetailPreviewWrap" hidden>
+                        <div class="nws-sb-detail-preview-head">
+                            <h3 class="nws-sb-detail-preview-title">子页预览（前 3 条）</h3>
+                            <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="sbBtnDetailPreview">刷新子页预览</button>
+                        </div>
+                        <p class="nws-sb-preview-count" id="sbDetailPreviewCount" role="status" aria-live="polite"></p>
+                        <div class="nws-sb-detail-preview-list" id="sbDetailPreviewList"></div>
+                    </div>
+                </section>
+
+                <!-- 子页面抓取 -->
+                <section class="nws-sb-group" data-sb-group="links">
+                    <h2 class="nws-sb-group-title">6. 子页面抓取</h2>
+                    <div class="nws-sb-rows" id="sbLinks"></div>
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnAddLink">添加链接规则</button>
+                    <p class="nws-field-hint">可添加多条链接规则（如标题链接、相关阅读链接），每条规则独立配置子页字段；子页字段点选写回当前（高亮）规则。未设置选择器的空规则不提交。</p>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbDepth">子页深度 *</label>
+                        <input type="number" class="nws-input" id="sbDepth" min="0" step="1" value="1" inputmode="numeric">
+                        <p class="nws-field-hint">depth=0 且存在链接规则时无法保存。</p>
+                        <p class="nws-field-error" data-sb-error="depth" hidden></p>
+                    </div>
+                </section>
+
+                <!-- 源设置 -->
+                <section class="nws-sb-group" data-sb-group="source">
+                    <h2 class="nws-sb-group-title">7. 源设置</h2>
+                    <div class="nws-field" data-sb-wrap="name">
+                        <label class="nws-field-label" for="sbName">名称 *</label>
+                        <input type="text" class="nws-input" id="sbName" maxlength="128" autocomplete="off" placeholder="按页面标题预填，可修改">
+                        <p class="nws-field-error" data-sb-error="name" hidden></p>
+                    </div>
+                    <div class="nws-field">
+                        <span class="nws-field-label">本地标签</span>
+                        <p class="nws-field-hint">接口未定义，仅本地分组，不随导入提交。</p>
+                        <div class="nws-sb-tagchips" id="sbLocalTags"></div>
+                        <div class="nws-sb-inline">
+                            <input type="text" class="nws-input" id="sbLocalTagInput" aria-label="添加本地标签" placeholder="输入后回车添加">
+                            <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnLocalTagAdd">添加</button>
+                        </div>
+                    </div>
+                    <div class="nws-field" data-sb-wrap="entry_url">
+                        <label class="nws-field-label" for="sbEntryUrl">入口 URL *</label>
+                        <input type="url" class="nws-input" id="sbEntryUrl" maxlength="768" autocomplete="off" placeholder="https://example.com/news/list">
+                        <p class="nws-field-error" data-sb-error="entry_url" hidden></p>
+                    </div>
+                    <div class="nws-sb-grid2">
+                        <div class="nws-field" data-sb-wrap="archetype">
+                            <label class="nws-field-label" for="sbArchetype">原型 *</label>
+                            <select class="nws-select" id="sbArchetype">
+                                <option value="" selected>请选择</option>
+                                <option value="portal_list">portal_list · 门户列表</option>
+                                <option value="rss">rss · RSS/Feed</option>
+                                <option value="api_json">api_json · JSON 接口</option>
+                                <option value="spa_render">spa_render · SPA 渲染</option>
+                                <option value="social_web">social_web · 社交网页</option>
+                                <option value="mobile_app">mobile_app · 移动应用</option>
+                            </select>
+                            <p class="nws-field-error" data-sb-error="archetype" hidden></p>
+                        </div>
+                        <div class="nws-field" data-sb-wrap="risk_tier">
+                            <label class="nws-field-label" for="sbRiskTier">风险等级 *</label>
+                            <select class="nws-select" id="sbRiskTier">
+                                <option value="">请选择</option>
+                                <option value="A">A · 低</option>
+                                <option value="B" selected>B · 中</option>
+                                <option value="C">C · 高</option>
+                            </select>
+                            <p class="nws-field-error" data-sb-error="risk_tier" hidden></p>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbKind">内容类型</label>
+                            <select class="nws-select" id="sbKind">
+                                <option value="" selected>未设置（默认 news）</option>
+                                <option value="news">news · 新闻</option>
+                                <option value="announcement">announcement · 公告</option>
+                                <option value="review">review · 评论</option>
+                                <option value="forum">forum · 论坛</option>
+                                <option value="im">im · 即时消息</option>
+                                <option value="video">video · 视频</option>
+                                <option value="podcast">podcast · 播客</option>
+                                <option value="data">data · 数据</option>
+                            </select>
+                        </div>
+                        <label class="nws-sb-switch-row">
+                            <span class="nws-switch">
+                                <input type="checkbox" id="sbEnabled" checked>
+                                <span class="nws-switch-track" aria-hidden="true"></span>
+                            </span>
+                            <span class="nws-sb-switch-label">创建后启用</span>
+                        </label>
+                    </div>
+                    <div class="nws-field" data-sb-wrap="ladder">
+                        <span class="nws-field-label">抓取阶梯 *（至少一级）</span>
+                        <div class="nws-sb-filtergrid" id="sbLadder" role="group" aria-label="抓取阶梯">
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L1" checked><span>L1</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L2"><span>L2</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L3"><span>L3</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L4"><span>L4</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L5"><span>L5</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L6"><span>L6</span></label>
+                        </div>
+                        <p class="nws-field-error" data-sb-error="ladder" hidden></p>
+                    </div>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbNote">备注</label>
+                        <textarea class="nws-input" id="sbNote" maxlength="260" rows="2" placeholder="可留空"></textarea>
+                        <p class="nws-field-hint"><span id="sbNoteCount">0 / 255</span></p>
+                        <p class="nws-field-error" data-sb-error="note" hidden></p>
+                    </div>
+                </section>
+
+                <!-- 触发与限流 -->
+                <section class="nws-sb-group" data-sb-group="trigger">
+                    <h2 class="nws-sb-group-title">8. 触发与限流</h2>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbTrigger">触发计划</label>
+                        <select class="nws-select" id="sbTrigger"></select>
+                        <p class="nws-sb-warn" id="sbTriggerWarn" hidden>未选触发计划：将创建一次性立即执行任务（不填 trigger）。</p>
+                    </div>
+                    <div class="nws-sb-grid2">
+                        <div class="nws-field" data-sb-wrap="rate_qps">
+                            <label class="nws-field-label" for="sbQps">QPS ≥ 0</label>
+                            <input type="number" class="nws-input" id="sbQps" min="0" step="0.1" value="1" inputmode="decimal">
+                            <p class="nws-field-error" data-sb-error="rate_qps" hidden></p>
+                        </div>
+                        <div class="nws-field" data-sb-wrap="rate_concurrency">
+                            <label class="nws-field-label" for="sbConcurrency">并发 ≥ 1</label>
+                            <input type="number" class="nws-input" id="sbConcurrency" min="1" step="1" value="1" inputmode="numeric">
+                            <p class="nws-field-error" data-sb-error="rate_concurrency" hidden></p>
+                        </div>
+                        <div class="nws-field" data-sb-wrap="rate_interval">
+                            <label class="nws-field-label" for="sbInterval">最小间隔 ms ≥ 0</label>
+                            <input type="number" class="nws-input" id="sbInterval" min="0" step="1" value="1000" inputmode="numeric">
+                            <p class="nws-field-error" data-sb-error="rate_interval" hidden></p>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbBackoff">退避序列（逗号分隔）</label>
+                            <input type="text" class="nws-input nws-sb-mono" id="sbBackoff" value="1,2,4,8" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="nws-sb-grid2">
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbRobots">robots 协议</label>
+                            <select class="nws-select" id="sbRobots">
+                                <option value="allow">allow</option>
+                                <option value="disallow">disallow</option>
+                                <option value="unknown" selected>unknown</option>
+                            </select>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbTos">服务条款</label>
+                            <select class="nws-select" id="sbTos">
+                                <option value="allow">allow</option>
+                                <option value="disallow">disallow</option>
+                                <option value="unknown" selected>unknown</option>
+                            </select>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbRetentionRecords" aria-label="records 保留天数">records 保留天数</label>
+                            <input type="number" class="nws-input" id="sbRetentionRecords" min="1" max="3650" step="1" inputmode="numeric" placeholder="留空 = 默认">
+                            <p class="nws-field-error" data-sb-error="retention_records" hidden></p>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbRetentionInternal" aria-label="captures 内部保留天数">captures 内部保留</label>
+                            <input type="number" class="nws-input" id="sbRetentionInternal" min="1" max="3650" step="1" inputmode="numeric" placeholder="留空 = 默认">
+                            <p class="nws-field-error" data-sb-error="retention_internal" hidden></p>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbRetentionPublished" aria-label="captures 已发布保留天数">captures 已发布保留</label>
+                            <input type="number" class="nws-input" id="sbRetentionPublished" min="1" max="3650" step="1" inputmode="numeric" placeholder="留空 = 默认">
+                            <p class="nws-field-error" data-sb-error="retention_published" hidden></p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 去重与增量 -->
+                <section class="nws-sb-group" data-sb-group="dedup">
+                    <h2 class="nws-sb-group-title">9. 去重与增量</h2>
+                    <div class="nws-sb-grid2">
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbDedupStrategy">去重策略</label>
+                            <select class="nws-select" id="sbDedupStrategy">
+                                <option value="hash" selected>hash · 内容哈希</option>
+                                <option value="fields">fields · 指定字段</option>
+                                <option value="none">none · 不去重</option>
+                            </select>
+                        </div>
+                        <div class="nws-field" id="sbDedupFieldsWrap" hidden>
+                            <label class="nws-field-label" for="sbDedupFields">去重字段（逗号分隔）</label>
+                            <input type="text" class="nws-input nws-sb-mono" id="sbDedupFields" autocomplete="off" placeholder="title, pubDate">
+                            <p class="nws-field-error" data-sb-error="dedup_fields" hidden></p>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbIncMode">增量模式</label>
+                            <select class="nws-select" id="sbIncMode">
+                                <option value="none" selected>不启用</option>
+                                <option value="list_watermark">list_watermark · 列表水位</option>
+                                <option value="api_offset">api_offset · 接口偏移（legacy）</option>
+                                <option value="scroll_hash">scroll_hash · 滚动哈希</option>
+                            </select>
+                        </div>
+                        <div class="nws-field">
+                            <label class="nws-field-label" for="sbIncField">水位字段</label>
+                            <input type="text" class="nws-input nws-sb-mono" id="sbIncField" autocomplete="off" placeholder="published_at">
+                            <p class="nws-field-error" data-sb-error="incremental_field" hidden></p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 连接与导入 -->
+                <section class="nws-sb-group" data-sb-group="connect">
+                    <h2 class="nws-sb-group-title">10. 连接与导入</h2>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbBaseUrl">服务地址</label>
+                        <input type="url" class="nws-input nws-sb-mono" id="sbBaseUrl" autocomplete="off" placeholder="http://127.0.0.1:9001">
+                    </div>
+                    <div class="nws-field">
+                        <label class="nws-field-label" for="sbToken">访问 Token</label>
+                        <input type="password" class="nws-input" id="sbToken" autocomplete="off" placeholder="HERMES_EXTENSION_TOKEN">
+                    </div>
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnSaveConn">保存连接</button>
+                </section>
+
+                <!-- 本次已导入（仅真实导入成功后写入本地） -->
+                <section class="nws-sb-group" id="sbLocalImports" hidden>
+                    <h2 class="nws-sb-group-title">本次已导入（本地记录）</h2>
+                    <ul class="nws-sb-importlist" id="sbLocalImportsList"></ul>
+                </section>
+
+                <!-- 规则与请求预览（常驻：逐条规则检查表 + 将发送的 JSON） -->
+                <section class="nws-sb-group nws-sb-rp" data-sb-group="requestpreview">
+                    <div class="nws-sb-rp-head">
+                        <h2 class="nws-sb-group-title">规则与请求预览</h2>
+                        <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="sbRpToggle" aria-expanded="true" aria-controls="sbRpBody">收起</button>
+                    </div>
+                    <div class="nws-sb-rp-body" id="sbRpBody">
+                        <p class="nws-field-hint">以下为当前配置的逐条检查与将发送的请求 JSON（试抽数据来自「真实预览」；未试抽的项标为待测试）。</p>
+                        <div class="nws-sb-rp-checklist" id="sbRpChecklist"></div>
+                        <div class="nws-sb-rp-jsonhead">
+                            <span class="nws-sb-rp-jsonlabel">请求 JSON</span>
+                            <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="sbRpCopy">复制请求 JSON</button>
+                        </div>
+                        <pre class="nws-sb-rp-json nws-mono" id="sbRpJson" tabindex="0" role="region" aria-label="请求 JSON 预览"></pre>
+                    </div>
+                </section>
+
+                <!-- sticky 底部操作条 -->
+                <div class="nws-sb-actions">
+                    <button type="button" class="nws-btn nws-btn-primary" id="sbBtnImport">保存并导入</button>
+                </div>
+            </div>
+
+            <!-- 导入结果面板（真实 201 / 真实错误） -->
+            <div class="nws-sb-result" id="sbResult" hidden>
+                <div class="nws-sb-result-head" id="sbResultHead"></div>
+                <div class="nws-sb-result-body" id="sbResultBody"></div>
+                <div class="nws-sb-actions">
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbResultCopy">复制请求 JSON</button>
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbResultContinue">继续添加</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 底部：状态行 + 重新总结（仅摘要视图） -->
+        <footer class="nws-panel-footer" id="panelFooter" hidden>
+            <span class="nws-panel-footnote" id="panelFootnote" role="status" aria-live="polite"></span>
+            <button class="nws-btn nws-btn-primary" id="btnResummarize" type="button">
+                <svg class="nws-icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
+                <span data-i18n="panel_btn_resummarize">重新总结</span>
             </button>
-        </div>
+        </footer>
     </div>
 
     <script src="../libs/marked.min.js"></script>
+    <script src="../js/i18n/catalog.js"></script>
+    <script src="../js/services/i18n/I18nService.js"></script>
+    <script src="../js/utils/ui-i18n.js"></script>
+    <script src="../js/utils/ai-config.js"></script>
+    <script src="../js/app/panel/source-builder.js"></script>
+    <script src="../js/app/panel/source-ai.js"></script>
     <script src="../js/app/control-panel.js"></script>
 </body>
 </html>

@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>STYLE C / WARM PAPER — NWS Tools 视觉方向演示</title>
+<style>
+  /* ============ 令牌：暖纸（Warm Paper） ============ */
+  :root {
+    --bg: #EEE7DB;          /* 纸桌背景 */
+    --surface: #FAF6ED;     /* 主纸面 */
+    --surface-2: #E7DCCB;   /* 次级纸面 / 凹陷区 */
+    --ink: #251F18;         /* 深褐墨色 */
+    --muted: #6B5F4F;       /* 褪色墨（自 #7C6F5E 加深一档，保证 10px 文字在次级纸面上仍达 AA 4.5:1） */
+    --line: #D6C7B4;        /* 暖色描边 */
+    --accent: #B4552F;      /* 陶土 */
+    --accent-soft: #F1DED2; /* 陶土淡底 */
+    --success: #4F6B57;     /* 苔绿 */
+    --paper-text: #FAF6ED;  /* 深底上的暖白纸色 */
+
+    --font-display: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", SimSun, Georgia, serif;
+    --font-body: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+
+    --r-lg: 10px;
+    --r-md: 8px;
+    --r-sm: 6px;
+
+    --shadow-frame: 0 1px 2px rgba(37, 31, 24, 0.06), 0 12px 32px rgba(37, 31, 24, 0.10);
+    --shadow-raise: 0 1px 2px rgba(37, 31, 24, 0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    font-family: var(--font-body);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1680px;
+    min-height: 900px;
+  }
+
+  /* ============ 画板 ============ */
+  .board {
+    width: 1680px;
+    height: 900px;
+    padding: 48px;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    position: relative;
+  }
+  /* 纸面极轻微的明暗变化：四角压暗一线，模拟纸边受光 */
+  .board::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid rgba(37, 31, 24, 0.07);
+    border-radius: 4px;
+    pointer-events: none;
+  }
+
+  /* ---- 板头 72px ---- */
+  .board-head {
+    height: 72px;
+    flex: 0 0 72px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 32px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 0;
+  }
+  .board-title-block { display: flex; align-items: baseline; gap: 20px; min-width: 0; }
+  .board-eyebrow {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .board-eyebrow .style-mark { color: var(--accent); }
+  .board-eyebrow .eyebrow-slash { color: var(--muted); }
+  .board-concept {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .board-meta { display: flex; align-items: center; gap: 28px; flex: 0 0 auto; }
+  .swatches { display: flex; align-items: center; gap: 10px; }
+  .swatch { display: flex; align-items: center; gap: 6px; }
+  .swatch i {
+    width: 18px; height: 18px;
+    border-radius: 5px;
+    border: 1px solid rgba(37, 31, 24, 0.18);
+    display: block;
+  }
+  .swatch span {
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .type-note {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    border-left: 1px solid var(--line);
+    padding-left: 24px;
+  }
+  .type-note b {
+    font-family: var(--font-display);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.02em;
+  }
+  .type-note span { font-size: 10px; letter-spacing: 0.08em; color: var(--muted); }
+
+  /* ---- 设备框架区 ---- */
+  .frames {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 32px;
+    padding-top: 34px;
+  }
+  .frame-col { display: flex; flex-direction: column; }
+  .frame-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    height: 16px;
+  }
+  .frame-label::before {
+    content: "";
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .frame-label span {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    color: var(--muted);
+  }
+  .frame-label em {
+    font-style: normal;
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    opacity: 0.8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .frame {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    box-shadow: var(--shadow-frame);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  /* 纸页边缘：底部一条更深的暖线，像纸的厚度 */
+  .frame::after {
+    content: "";
+    position: absolute;
+    left: 10px; right: 10px; bottom: 0;
+    height: 1px;
+    background: rgba(37, 31, 24, 0.10);
+  }
+
+  .frame-popup   { width: 360px; height: 470px; }
+  .frame-panel   { width: 360px; height: 620px; }
+  .frame-settings{ width: 800px; height: 620px; flex-direction: row; }
+
+  /* ============ 通用部件 ============ */
+  .mono {
+    width: 28px; height: 28px;
+    border-radius: var(--r-md);
+    background: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .mono svg { width: 16px; height: 16px; }
+
+  .btn {
+    font-family: var(--font-body);
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: var(--r-md);
+    border: 1px solid transparent;
+    cursor: default;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--paper-text);
+    padding: 7px 16px;
+    box-shadow: var(--shadow-raise);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+    border-color: var(--line);
+    padding: 6px 12px;
+  }
+  .btn-icon {
+    width: 28px; height: 28px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    color: var(--ink);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+  }
+  .btn-icon svg { width: 15px; height: 15px; }
+
+  .micro {
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+
+  .toggle {
+    width: 34px; height: 20px;
+    border-radius: 10px;
+    background: var(--accent);
+    position: relative;
+    flex: 0 0 auto;
+  }
+  .toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px; right: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: var(--paper-text);
+    box-shadow: 0 1px 2px rgba(37, 31, 24, 0.25);
+  }
+
+  .divider { height: 1px; background: var(--line); }
+
+  /* ============ 弹窗 360×470 ============ */
+  .pp-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .pp-head .pp-name {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.2;
+  }
+  .pp-head .pp-page {
+    font-size: 10.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .pp-head .pp-page b { color: var(--ink); font-weight: 600; }
+
+  .pp-list {
+    flex: 1 1 auto;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+  }
+  .pp-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 9px 10px;
+    border-radius: var(--r-md);
+    border: 1px solid transparent;
+  }
+  .pp-row + .pp-row { margin-top: 2px; }
+  .pp-icon {
+    width: 32px; height: 32px;
+    border-radius: var(--r-md);
+    background: var(--accent-soft);
+    border: 1px solid rgba(180, 85, 47, 0.22);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    color: var(--accent);
+  }
+  .pp-icon svg { width: 17px; height: 17px; }
+  .pp-text { flex: 1 1 auto; min-width: 0; }
+  .pp-text b {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    line-height: 1.3;
+  }
+  .pp-text span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+
+  .pp-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .pp-foot .btn-ghost { padding: 5px 12px; font-size: 11.5px; }
+  .pp-foot .pp-ver {
+    margin-left: auto;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  /* ============ 侧边栏 360×620 ============ */
+  .sp-head {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .sp-head b {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .sp-head .btn-icon { margin-left: auto; }
+
+  .sp-context {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 10px 16px 0;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--accent-soft);
+    border: 1px solid rgba(180, 85, 47, 0.25);
+    color: var(--ink);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    max-width: 100%;
+  }
+  .chip i {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: 0 0 auto;
+  }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .sp-status {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px;
+  }
+  .sp-status .done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--success);
+  }
+  .sp-status .done::before {
+    content: "";
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+  .sp-status .sp-actions { margin-left: auto; display: flex; gap: 6px; }
+  .sp-status .btn-ghost { padding: 4px 10px; font-size: 11px; }
+
+  .sp-body { flex: 1 1 auto; padding: 0 16px 14px; min-height: 0; }
+  .sp-paper {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: 16px 18px;
+    height: 100%;
+    overflow: hidden;
+  }
+  .sp-paper h1 {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--ink);
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(37, 31, 24, 0.16);
+    margin-bottom: 12px;
+  }
+  .sp-paper h2 {
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.03em;
+    margin: 14px 0 7px;
+  }
+  .sp-paper h2:first-of-type { margin-top: 0; }
+  .sp-paper p {
+    font-size: 12px;
+    line-height: 1.75;
+    color: var(--ink);
+  }
+  .sp-paper ul { list-style: none; }
+  .sp-paper li {
+    position: relative;
+    padding-left: 14px;
+    font-size: 12px;
+    line-height: 1.65;
+    color: var(--ink);
+    margin-bottom: 5px;
+  }
+  .sp-paper li::before {
+    content: "";
+    position: absolute;
+    left: 0; top: 9px;
+    width: 6px; height: 2px;
+    background: var(--accent);
+  }
+
+  .sp-foot {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 11px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .sp-foot span { font-size: 11px; color: var(--muted); }
+  .sp-foot .btn-primary { margin-left: auto; font-size: 12px; padding: 7px 16px; }
+
+  /* ============ 设置 800×620 ============ */
+  .st-side {
+    width: 200px;
+    flex: 0 0 200px;
+    background: var(--surface-2);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    padding: 18px 14px;
+  }
+  .st-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 18px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 16px;
+  }
+  .st-brand b {
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .st-brand small {
+    display: block;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .st-group { margin-bottom: 18px; }
+  .st-group .micro { display: block; padding: 0 8px; margin-bottom: 6px; }
+  .st-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border-radius: var(--r-md);
+    font-size: 12.5px;
+    color: var(--ink);
+    border: 1px solid transparent;
+  }
+  .st-item svg { width: 15px; height: 15px; color: var(--muted); flex: 0 0 auto; }
+  .st-item.active {
+    background: var(--surface);
+    border-color: var(--line);
+    font-weight: 600;
+    box-shadow: var(--shadow-raise);
+  }
+  .st-item.active svg { color: var(--accent); }
+  .st-side-foot {
+    margin-top: auto;
+    padding: 10px 8px 0;
+    border-top: 1px solid var(--line);
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+
+  .st-main {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 28px 20px;
+    min-width: 0;
+  }
+  .st-title h1 {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--ink);
+    letter-spacing: 0.02em;
+  }
+  .st-title p {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 5px;
+    line-height: 1.5;
+  }
+
+  .st-rows { margin-top: 18px; flex: 1 1 auto; }
+  .st-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 13px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  .st-row:first-child { border-top: 1px solid var(--line); }
+  .st-row .st-label { flex: 1 1 auto; min-width: 0; }
+  .st-row .st-label b {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .st-row .st-label span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .st-select {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    padding: 6px 10px 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    box-shadow: var(--shadow-raise);
+    flex: 0 0 auto;
+  }
+  .st-select svg { width: 12px; height: 12px; color: var(--muted); }
+
+  .st-stepper {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    overflow: hidden;
+    flex: 0 0 auto;
+    box-shadow: var(--shadow-raise);
+  }
+  .st-stepper button {
+    width: 30px; height: 30px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1;
+    font-family: var(--font-body);
+    cursor: default;
+  }
+  .st-stepper button + button { border-left: 1px solid var(--line); }
+  .st-stepper output {
+    width: 38px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    border-left: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    line-height: 30px;
+  }
+
+  .st-save {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding-top: 16px;
+  }
+  .st-save span { font-size: 11px; color: var(--muted); }
+  .st-save .btn-primary { margin-left: auto; padding: 8px 22px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <!-- ===== 板头 ===== -->
+  <header class="board-head">
+    <div class="board-title-block">
+      <div class="board-eyebrow"><span class="style-mark">STYLE C</span><span class="eyebrow-slash"> / </span>WARM PAPER</div>
+      <div class="board-concept">像一件做工讲究的纸质笔记本：暖象牙纸面、深褐墨色、陶土强调，克制、耐用、信息密度不减。</div>
+    </div>
+    <div class="board-meta">
+      <div class="swatches">
+        <div class="swatch"><i style="background:#EEE7DB"></i><span>EEE7DB</span></div>
+        <div class="swatch"><i style="background:#FAF6ED"></i><span>FAF6ED</span></div>
+        <div class="swatch"><i style="background:#251F18"></i><span>251F18</span></div>
+        <div class="swatch"><i style="background:#B4552F"></i><span>B4552F</span></div>
+        <div class="swatch"><i style="background:#4F6B57"></i><span>4F6B57</span></div>
+      </div>
+      <div class="type-note">
+        <b>标题 · 思源宋体　正文 · 微软雅黑</b>
+        <span>微标签 10–11PX · 字距 0.08EM · 圆角 8–10PX</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 设备框架 ===== -->
+  <div class="frames">
+
+    <!-- ---- 弹窗 ---- -->
+    <div class="frame-col">
+      <div class="frame-label"><span>弹窗</span><em>360 × 470</em></div>
+      <div class="frame frame-popup">
+
+        <div class="pp-head">
+          <span class="mono">
+            <svg viewBox="0 0 16 16" fill="none" stroke="#FAF6ED" stroke-width="1.6" stroke-linecap="square">
+              <path d="M3.5 12.5 V3.5 L12.5 12.5 V3.5"/>
+            </svg>
+          </span>
+          <div>
+            <div class="pp-name">NWS Tools</div>
+            <div class="pp-page">当前页面：<b>示例文章</b></div>
+          </div>
+        </div>
+
+        <div class="pp-list">
+          <div class="pp-row">
+            <span class="pp-icon">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="14" height="14" rx="2"/><circle cx="8" cy="8" r="1.6"/><path d="M3 14l4.5-4 3.5 3 3-2.5L17 14"/>
+              </svg>
+            </span>
+            <div class="pp-text">
+              <b>批量下载图片</b>
+              <span>提取当前页面的图片并选择下载</span>
+            </div>
+            <button class="btn-icon" aria-label="下载图片">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="pp-row">
+            <span class="pp-icon">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <path d="M3 3h5M3 3v5M17 3h-5M17 3v5M3 17h5M3 17v-5M17 17h-5M17 17v-5"/><rect x="7.5" y="7.5" width="5" height="5" rx="1"/>
+              </svg>
+            </span>
+            <div class="pp-text">
+              <b>元素高亮</b>
+              <span>悬停查看元素信息，右键复制选择器</span>
+            </div>
+            <button class="btn-icon" aria-label="启用元素高亮">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <circle cx="8" cy="8" r="4.5"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="pp-row">
+            <span class="pp-icon">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 4.5h8M7 2.5v2M5 4.5c.8 3.4 2.6 6 5.5 7.8M10.5 4.5c-.9 4-3 7-6.5 9"/><path d="M12.5 17.5l3.5-8 3.5 8M13.8 14.5h4.4"/>
+              </svg>
+            </span>
+            <div class="pp-text">
+              <b>网页翻译</b>
+              <span>替换或对照翻译当前页面内容</span>
+            </div>
+            <button class="btn-icon" aria-label="打开翻译">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4h7M5.5 2.5V4M3.5 4c.6 2.8 2.2 5 4.5 6.5M7 4c-.7 3-2.4 5.4-5 7M9.5 13.5L12 7l2.5 6.5M10.3 11.5h3.4"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="pp-row">
+            <span class="pp-icon">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 2.5h7l3 3v12H5zM8.5 9.5h5M8.5 12.5h5M8.5 6.5h2"/>
+              </svg>
+            </span>
+            <div class="pp-text">
+              <b>内容总结</b>
+              <span>分析当前页面并生成要点总结</span>
+            </div>
+            <button class="btn-icon" aria-label="生成总结">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 2l1.4 3.6L13 7l-3.6 1.4L8 12 6.6 8.4 3 7l3.6-1.4z"/><path d="M12.5 11.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" transform="translate(-1.5,-1.8) scale(0.8)"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="pp-foot">
+          <button class="btn btn-ghost">设置</button>
+          <button class="btn btn-ghost">控制面板</button>
+          <span class="pp-ver">版本 1.5</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---- 侧边栏 ---- -->
+    <div class="frame-col">
+      <div class="frame-label"><span>侧边栏</span><em>360 × 620</em></div>
+      <div class="frame frame-panel">
+
+        <div class="sp-head">
+          <span class="mono">
+            <svg viewBox="0 0 16 16" fill="none" stroke="#FAF6ED" stroke-width="1.6" stroke-linecap="square">
+              <path d="M3.5 12.5 V3.5 L12.5 12.5 V3.5"/>
+            </svg>
+          </span>
+          <b>页面分析</b>
+          <button class="btn-icon" aria-label="面板设置">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+              <circle cx="8" cy="8" r="2.6"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="sp-context">
+          <span class="chip"><i></i><span>示例文章 / example.com</span></span>
+        </div>
+
+        <div class="sp-status">
+          <span class="done">已完成</span>
+          <div class="sp-actions">
+            <button class="btn btn-ghost">复制</button>
+            <button class="btn btn-ghost">清空</button>
+          </div>
+        </div>
+
+        <div class="sp-body">
+          <div class="sp-paper">
+            <h1>浏览器工具设计摘要</h1>
+            <h2>核心摘要</h2>
+            <p>当前页面共提取 12 张图片、3 段正文。工具栏已完成挂载，可直接开始批量下载与元素高亮；侧边总结已生成，可在底部重新总结。</p>
+            <h2>关键要素</h2>
+            <ul>
+              <li>暖纸底色与陶土强调色贯穿三个界面，层级清晰</li>
+              <li>衬线标题搭配无衬线正文，保持工具的信息密度</li>
+              <li>8–10px 圆角与 1px 暖色描边，统一所有控件</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="sp-foot">
+          <span>摘要已完成</span>
+          <button class="btn btn-primary">重新总结</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ---- 设置 ---- -->
+    <div class="frame-col">
+      <div class="frame-label"><span>设置</span><em>800 × 620</em></div>
+      <div class="frame frame-settings">
+
+        <aside class="st-side">
+          <div class="st-brand">
+            <span class="mono">
+              <svg viewBox="0 0 16 16" fill="none" stroke="#FAF6ED" stroke-width="1.6" stroke-linecap="square">
+                <path d="M3.5 12.5 V3.5 L12.5 12.5 V3.5"/>
+              </svg>
+            </span>
+            <div>
+              <b>NWS Tools</b>
+              <small>浏览器效率工具</small>
+            </div>
+          </div>
+
+          <div class="st-group">
+            <span class="micro">AI</span>
+            <div class="st-item">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.5" y="4.5" width="11" height="8" rx="1.5"/><path d="M5.5 8h5M8 6.5v3M2.5 2.5h11"/>
+              </svg>
+              AI 模型
+            </div>
+            <div class="st-item active">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 4h7M5.5 2.5V4M3.5 4c.6 2.8 2.2 5 4.5 6.5M7 4c-.7 3-2.4 5.4-5 7M9.5 13.5L12 7l2.5 6.5M10.3 11.5h3.4"/>
+              </svg>
+              翻译偏好
+            </div>
+          </div>
+
+          <div class="st-group">
+            <span class="micro">安全</span>
+            <div class="st-item">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 1.8l5 1.8v3.6c0 3.2-2.1 5.4-5 6.6-2.9-1.2-5-3.4-5-6.6V3.6z"/><path d="M5.8 8l1.6 1.6 2.8-3"/>
+              </svg>
+              黑名单
+            </div>
+          </div>
+
+          <div class="st-group">
+            <span class="micro">更多</span>
+            <div class="st-item">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <circle cx="8" cy="8" r="6"/><path d="M8 7.5v4M8 4.8v.2"/>
+              </svg>
+              关于
+            </div>
+          </div>
+
+          <div class="st-side-foot">NWS TOOLS · 1.5</div>
+        </aside>
+
+        <main class="st-main">
+          <div class="st-title">
+            <h1>翻译设置</h1>
+            <p>调整网页翻译的引擎、模式与触发方式，改动后立即对当前页面生效。</p>
+          </div>
+
+          <div class="st-rows">
+            <div class="st-row">
+              <div class="st-label"><b>目标语言</b><span>页面文字将翻译为此语言</span></div>
+              <span class="st-select">简体中文
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+              </span>
+            </div>
+
+            <div class="st-row">
+              <div class="st-label"><b>翻译引擎</b><span>用于生成译文的服务</span></div>
+              <span class="st-select">AI 智能翻译
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+              </span>
+            </div>
+
+            <div class="st-row">
+              <div class="st-label"><b>翻译模式</b><span>选择译文的呈现方式</span></div>
+              <span class="st-select">对照模式
+                <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg>
+              </span>
+            </div>
+
+            <div class="st-row">
+              <div class="st-label"><b>并发翻译数量</b><span>同时处理的段落数，数值越高速度越快</span></div>
+              <span class="st-stepper">
+                <button aria-label="减少">−</button>
+                <output>2</output>
+                <button aria-label="增加">＋</button>
+              </span>
+            </div>
+
+            <div class="st-row">
+              <div class="st-label"><b>划词翻译</b><span>选中文字后显示浮动翻译按钮</span></div>
+              <span class="toggle" role="switch" aria-checked="true" aria-label="划词翻译"></span>
+            </div>
+
+            <div class="st-row">
+              <div class="st-label"><b>视口自动翻译</b><span>页面滚动进入视口时自动翻译可见内容</span></div>
+              <span class="toggle" role="switch" aria-checked="true" aria-label="视口自动翻译"></span>
+            </div>
+          </div>
+
+          <div class="st-save">
+            <span>改动将自动同步到所有页面</span>
+            <button class="btn btn-primary">保存设置</button>
+          </div>
+        </main>
+      </div>
+    </div>
+
+  </div>
+</div>
+</body>
+</html>

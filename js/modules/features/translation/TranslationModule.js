@@ -26,12 +26,14 @@
                     enablePageTranslation: false,
                     targetLanguage: '中文',
                     service: 'ai',
-                    ollamaEndpoint: 'http://localhost:39520/v1/chat/completions',
+                    ollamaEndpoint: '',
                     defaultModel: '',
+                    apiKey: '',
                     maxChunkSize: 2000,
                     translationMode: 'bilingual',
                     enableSelectionTranslation: true,
                     enableViewportTranslation: true,
+                    enableParagraphTranslation: true,
                     concurrentLimit: 1,
                     viewportMargin: '120px',
                     minTextLength: 2
@@ -54,9 +56,12 @@
             // 子管理器
             this.selectionManager = null;
             this.pageManager = null;
+            this.paragraphManager = null;
             
             this.isActive = false;
             this.isCoolingDown = false;
+            this.runtimeMissing = false;
+            this._lastNotifiedTranslationActive = undefined;
         }
 
         async onInitialize() {
@@ -98,6 +103,7 @@
                     if (translationSettings.concurrentLimit !== undefined) updates.concurrentLimit = translationSettings.concurrentLimit;
                     if (translationSettings.enableSelectionTranslation !== undefined) updates.enableSelectionTranslation = translationSettings.enableSelectionTranslation;
                     if (translationSettings.enableViewportTranslation !== undefined) updates.enableViewportTranslation = translationSettings.enableViewportTranslation;
+                    if (translationSettings.enableParagraphTranslation !== undefined) updates.enableParagraphTranslation = translationSettings.enableParagraphTranslation;
 
                     if (Object.keys(updates).length > 0) {
                         await this.configManager.updateAndSave(updates);
@@ -118,11 +124,21 @@
                 }
             }
 
-            // 自动迁移旧的 API 接口
-            if (this.config.ollamaEndpoint === 'http://localhost:11434/api/generate') {
-                this.config.ollamaEndpoint = 'http://localhost:11434/v1/chat/completions';
-                await this.configManager.updateAndSave({ ollamaEndpoint: this.config.ollamaEndpoint });
+            // 自动迁移旧的 API 接口（通用协议路径规范化，不含主机/端口字面量）
+            if (typeof window !== 'undefined' && window.AIModelConfig &&
+                String(this.config.ollamaEndpoint || '').trim().endsWith('/api/generate')) {
+                const migrated = window.AIModelConfig.normalizeLegacyEndpoint(this.config.ollamaEndpoint);
+                if (migrated && migrated !== this.config.ollamaEndpoint) {
+                    this.config.ollamaEndpoint = migrated;
+                    await this.configManager.updateAndSave({ ollamaEndpoint: migrated });
+                }
             }
+
+            // 从 aiModelSettings 解析生效的模型/接口/密钥（共享 AIModelConfig；models 为空时保留 legacy）
+            await this.syncModelFromAiModelSettings();
+
+            // 监听存储变化：aiModelSettings / translationSettings 更新后重新解析（防止仅页面刷新后才生效）
+            this.setupStorageListener();
 
             // 监听配置变化
             this.configManager.addObserver((newConfig) => {
@@ -135,6 +151,7 @@
             if (TranslationService) {
                 this.service = new TranslationService({
                     getConfig: () => this.config,
+                    refreshConfig: () => this.syncModelFromAiModelSettings(),
                     translateText: (text) => this.translateText(text) // 循环依赖：服务可能会调用 Module 的缓存逻辑？通常 Service 是纯 API
                 });
             }
@@ -160,6 +177,9 @@
             }
             if (window.NWSModules.PageManager) {
                 this.pageManager = new window.NWSModules.PageManager(this);
+            }
+            if (window.NWSModules.ParagraphManager) {
+                this.paragraphManager = new window.NWSModules.ParagraphManager(this);
             }
 
             // 6. 加载缓存
@@ -209,6 +229,15 @@
             if (this.config.enablePageTranslation) {
                 this.pageManager?.start(this.config.translationMode || 'bilingual');
             }
+
+            // 3. 启动段落翻译按钮
+            if (this.config.enableParagraphTranslation) {
+                this.paragraphManager?.start();
+            } else {
+                this.paragraphManager?.stop();
+            }
+
+            this.notifyStateChange();
         }
 
         async onDisable() {
@@ -222,9 +251,12 @@
             // 停止子模块
             this.selectionManager?.disable();
             this.pageManager?.stop();
+            this.paragraphManager?.stop();
             
             // 清理缓存
             this.clearTranslationArtifacts();
+
+            this.notifyStateChange();
         }
 
         onDestroy() {
@@ -234,8 +266,78 @@
             this.saveCache();
         }
 
+        // ==================== 模型解析与存储监听 ====================
+
+        /**
+         * 从 aiModelSettings 同步生效的模型配置（委托共享 AIModelConfig）
+         * - models 为空时安全跳过，保留现有 legacy endpoint
+         * - 选中规则：按 modelname 精确匹配 config.defaultModel；未命中且 models 非空时回退 models[0]
+         * - 命中后写回 config.defaultModel / ollamaEndpoint / apiKey 并持久化
+         */
+        async syncModelFromAiModelSettings() {
+            const aiConfig = window.AIModelConfig;
+            if (!aiConfig) {
+                this.runtimeMissing = true;
+                console.error('[TranslationModule] AIModelConfig 未加载：请重新加载扩展并刷新页面');
+                return false;
+            }
+            this.runtimeMissing = false;
+            if (typeof aiConfig.loadModels !== 'function') return false;
+
+            const models = await aiConfig.loadModels();
+            if (!models || models.length === 0) {
+                return false; // 未配置模型时保留现有 legacy endpoint
+            }
+
+            const resolved = aiConfig.resolve(models, this.config.defaultModel);
+            if (!resolved) return false;
+
+            const updates = {
+                defaultModel: resolved.modelName,
+                ollamaEndpoint: resolved.endpoint,
+                apiKey: resolved.apiKey
+            };
+            await this.configManager.updateAndSave(updates);
+            // updateAndSave 只更新 configManager.config；同步本模块引用，
+            // 避免 observer 注册前（onInitialize）或监听器触发时 this.config 滞后
+            this.config = { ...this.config, ...updates };
+            return true;
+        }
+
+        /**
+         * 监听 sync 区 aiModelSettings / translationSettings 变化，重新解析模型配置
+         * - 本模块只写 TranslationModule 键，不在监听之列，不会自触发循环
+         * - ModuleManager 的统一监听只处理模块自身键，与此监听无冲突
+         */
+        setupStorageListener() {
+            if (this.storageListenerInstalled) return;
+            if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
+
+            chrome.storage.onChanged.addListener((changes, namespace) => {
+                if (namespace !== 'sync') return;
+                if (!changes || (!changes.aiModelSettings && !changes.translationSettings)) return;
+                this.syncModelFromAiModelSettings().catch((e) => {
+                    console.warn('[TranslationModule] 模型配置变更解析失败:', e);
+                });
+
+                // 设置页写入 translationSettings 时即时生效（ConfigManager 不监听外部写入）
+                if (changes.translationSettings) {
+                    const settings = changes.translationSettings.newValue;
+                    if (settings && typeof settings.enableParagraphTranslation === 'boolean'
+                        && settings.enableParagraphTranslation !== this.config.enableParagraphTranslation) {
+                        this.config = { ...this.config, enableParagraphTranslation: settings.enableParagraphTranslation };
+                        this.handleConfigChange();
+                    }
+                }
+            });
+            this.storageListenerInstalled = true;
+        }
+
         handleConfigChange() {
-            if (!this.isActive) return;
+            if (!this.isActive) {
+                this.notifyStateChange();
+                return;
+            }
 
             // 实时响应配置变化
             if (this.config.enableSelectionTranslation) {
@@ -248,6 +350,63 @@
                 this.pageManager?.start(this.config.translationMode);
             } else {
                 this.pageManager?.stop();
+            }
+
+            // 段落翻译按钮
+            if (this.config.enableParagraphTranslation) {
+                this.paragraphManager?.start();
+            } else {
+                this.paragraphManager?.stop();
+            }
+
+            this.notifyStateChange();
+        }
+
+        // ==================== 运行时配置保障 ====================
+
+        /**
+         * 请求前刷新运行时配置（补齐初始化时序竞态 / 扩展重载后的模型解析滞后）。
+         * 只刷新，不抛"未配置"；组件缺失由 ensureModelConfigured 拦截。
+         */
+        async ensureRuntimeConfig() {
+            if (this.configManager) {
+                try {
+                    await this.syncModelFromAiModelSettings();
+                } catch (error) {
+                    console.warn('[TranslationModule] 刷新模型配置失败', error);
+                }
+                return;
+            }
+
+            if (typeof this.initialize === 'function' && !this.initialized) {
+                try {
+                    await this.initialize();
+                } catch (error) {
+                    console.warn('[TranslationModule] 自动初始化失败', error);
+                }
+                if (this.configManager) {
+                    try {
+                        await this.syncModelFromAiModelSettings();
+                    } catch (error) {
+                        console.warn('[TranslationModule] 刷新模型配置失败', error);
+                    }
+                }
+            }
+        }
+
+        /**
+         * AIModelConfig 未加载时（扩展未重载 / 页面未刷新）给出准确错误，
+         * 避免误导为"未配置模型"。
+         */
+        ensureModelConfigured() {
+            if (this.runtimeMissing || !window.AIModelConfig) {
+                const error = new Error(
+                    (window.I18nService?.t
+                        ? window.I18nService.t('ai_runtime_not_loaded', null, '扩展组件未加载，请在 chrome://extensions 重新加载扩展并刷新页面')
+                        : '扩展组件未加载，请在 chrome://extensions 重新加载扩展并刷新页面')
+                );
+                error.code = 'AI_RUNTIME_NOT_LOADED';
+                throw error;
             }
         }
 
@@ -269,6 +428,10 @@
             }
         }
 
+        // 请求前刷新模型配置；组件缺失时给出准确错误（不误报"未配置"）
+        await this.ensureRuntimeConfig();
+        this.ensureModelConfigured();
+
         if (!this.pageManager) {
             // 尝试兜底创建
             if (window.NWSModules?.PageManager) {
@@ -281,16 +444,20 @@
         
         // 更新配置中的模式
         if (mode && mode !== this.config.translationMode) {
-            await this.configManager.updateAndSave({ 
-                translationMode: mode, 
+            const updates = {
+                translationMode: mode,
                 enablePageTranslation: true,
-                enabled: true 
-            });
+                enabled: true
+            };
+            await this.configManager.updateAndSave(updates);
+            this.config = { ...this.config, ...updates };
         } else if (!this.config.enablePageTranslation || !this.config.enabled) {
-             await this.configManager.updateAndSave({ 
-                 enablePageTranslation: true,
-                 enabled: true
-             });
+            const updates = {
+                enablePageTranslation: true,
+                enabled: true
+            };
+            await this.configManager.updateAndSave(updates);
+            this.config = { ...this.config, ...updates };
         }
 
         // 确保模块已激活
@@ -301,11 +468,21 @@
             this.pageManager.start(mode || this.config.translationMode);
         }
         
+        this.notifyStateChange();
         return 1; // 返回伪计数，表示已启动
     }
 
     get isPageTranslationActive() {
-        return this.isActive && this.config.enablePageTranslation && this.pageManager && this.pageManager.isObserving;
+        // 以 PageManager 的实际观察状态为准：config 可能因 observer 不触发而与 configManager 副本失联
+        return !!(this.isActive && this.pageManager && this.pageManager.isObserving);
+    }
+
+    notifyStateChange() {
+        if (typeof document === 'undefined' || typeof CustomEvent !== 'function') return;
+        const active = this.isPageTranslationActive === true;
+        if (this._lastNotifiedTranslationActive === active) return;
+        this._lastNotifiedTranslationActive = active;
+        document.dispatchEvent(new CustomEvent('nws:translation-state', { detail: { active } }));
     }
 
     /**
@@ -325,6 +502,7 @@
         }
         
         await this.configManager.updateAndSave(updates);
+        this.config = { ...this.config, ...updates };
         
         if (this.pageManager) {
             this.pageManager.stop();
@@ -334,6 +512,8 @@
         if (updates.enabled === false) {
              await this.onDisable();
         }
+
+        this.notifyStateChange();
     }
 
     /**
@@ -359,7 +539,11 @@
 
     // ==================== 翻译核心逻辑 (缓存 & 队列) ====================
 
-        async translateText(text, onStream = null) {
+        async translateText(text, onStream = null, signal = null, priority = false) {
+            // 请求前刷新模型配置（不改动缓存/队列语义）；组件缺失时给出准确错误
+            await this.ensureRuntimeConfig();
+            this.ensureModelConfigured();
+
             let normalized = text;
             let placeholders = [];
 
@@ -374,34 +558,33 @@
 
             if (!normalized) return '';
 
-            // 如果有流式回调，直接调用服务，不使用缓存
-            if (onStream) {
-                const rawResult = await this.service.translateTextRequest(normalized, onStream);
-                if (this.utils && placeholders.length > 0) {
-                    return this.utils.restorePlaceholders(rawResult, placeholders);
-                }
-                return rawResult;
-            }
+            // 统一走队列与缓存（流式回调透传给队列任务）
+            const rawResult = await this.enqueueTranslation(normalized, onStream, signal, priority);
 
-            // 非流式模式，使用缓存
-            const rawResult = await this.enqueueTranslation(normalized);
-            
             if (this.utils && placeholders.length > 0) {
                 return this.utils.restorePlaceholders(rawResult, placeholders);
             }
             return rawResult;
         }
 
-        enqueueTranslation(text) {
+        enqueueTranslation(text, onStream = null, signal = null, priority = false) {
             if (this.translationCache.has(text)) {
                 const result = this.translationCache.get(text);
                 this.translationCache.delete(text);
                 this.translationCache.set(text, result);
+                if (typeof onStream === 'function') {
+                    onStream(result, result);
+                }
                 return Promise.resolve(result);
             }
 
             return new Promise((resolve, reject) => {
-                this.queue.push({ text, resolve, reject });
+                const task = { text, resolve, reject, onStream, signal };
+                if (priority) {
+                    this.queue.unshift(task);
+                } else {
+                    this.queue.push(task);
+                }
                 this.processQueue();
             });
         }
@@ -418,7 +601,7 @@
 
                 console.log(`[TranslationModule] 开始翻译: 活跃请求=${this.activeRequests}, 剩余队列=${this.queue.length}`);
 
-                this.translateTextRequest(task.text)
+                this.translateTextRequest(task.text, task.onStream, task.signal)
                     .then((result) => {
                         this.activeRequests = Math.max(0, this.activeRequests - 1);
                         console.log(`[TranslationModule] 翻译完成: 活跃请求=${this.activeRequests}`);
@@ -435,9 +618,11 @@
             }
         }
 
-        async translateTextRequest(text) {
+        async translateTextRequest(text, onStream = null, signal = null) {
             if (!this.service) throw new Error('TranslationService not initialized');
-            return await this.service.translateTextRequest(text);
+            // 入队前的最后防线：仅在 AIModelConfig 缺失时拦截（refreshConfig 由 TranslationService 在空配置时兜底调用）
+            this.ensureModelConfigured();
+            return await this.service.translateTextRequest(text, onStream, signal);
         }
 
         // ==================== 缓存管理 ====================

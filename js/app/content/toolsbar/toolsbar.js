@@ -38,6 +38,10 @@ const icons = {
     loading: `<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="6"></line><line x1="12" y1="18" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="7.76" y2="7.76"></line><line x1="16.24" y1="16.24" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="6" y2="12"></line><line x1="18" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="7.76" y2="16.24"></line><line x1="16.24" y1="7.76" x2="19.07" y2="4.93"></line></svg>`
 };
 
+// 工具栏拖动位置持久化（chrome.storage.local）与拖动阈值
+const TOOLBAR_POSITION_KEY = 'nws_toolbar_position';
+const TOOLBAR_DRAG_THRESHOLD = 5;
+
 // UI管理器
 class ToolbarUIManager {
     constructor() {
@@ -58,26 +62,40 @@ class ToolbarUIManager {
     }
 
     createFallbackToolbar() {
-        // 备用的工具栏创建
+        // 备用的工具栏创建（点击展开/收起，Esc/外部点击关闭）
         const toolbar = document.createElement('div');
         toolbar.id = 'nws-toolbar';
         toolbar.className = 'nws-toolbar';
-        
-        // 主触发图标 (四个小方块组成的菜单图标)
-        const triggerBtn = document.createElement('div');
+
+        // 主触发按钮（折叠态唯一可见的手柄）
+        const triggerBtn = document.createElement('button');
+        triggerBtn.type = 'button';
         triggerBtn.className = 'nws-toolbar-trigger';
-        triggerBtn.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>`;
+        triggerBtn.setAttribute('aria-expanded', 'false');
+        triggerBtn.setAttribute('aria-controls', 'nws-toolbar-buttons');
+        triggerBtn.setAttribute('aria-label', t('toolsbar_trigger_label', null, 'NWS 工具'));
+        triggerBtn.title = t('toolsbar_trigger_label', null, 'NWS 工具');
+        // 品牌字模：单字母 N，视觉样式由 .nws-toolbar-brand 提供（暖纸字模）
+        triggerBtn.innerHTML = `<span class="nws-toolbar-brand" aria-hidden="true">N</span>`;
         toolbar.appendChild(triggerBtn);
 
         const buttonContainer = document.createElement('div');
         buttonContainer.className = 'nws-toolbar-buttons';
-        
+        buttonContainer.id = 'nws-toolbar-buttons';
+
+        // 按钮顺序与 popup 保持一致：批量下载 → 元素高亮 → 翻译 → 总结 → 设置
         const buttons = [
             { 
                 action: 'batch-download', 
                 icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>`, 
                 text: t('toolsbar_button_batch_download', null, '批量下载'), 
                 class: 'nws-button-download' 
+            },
+            { 
+                action: 'element-highlight', 
+                icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>`, 
+                text: t('toolsbar_button_highlight', null, '元素高亮'), 
+                class: 'nws-button-highlight' 
             },
             { 
                 action: 'translate', 
@@ -92,10 +110,10 @@ class ToolbarUIManager {
                 class: 'nws-button-summary' 
             },
             { 
-                action: 'element-highlight', 
-                icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></svg>`, 
-                text: t('toolsbar_button_highlight', null, '元素高亮'), 
-                class: 'nws-button-highlight' 
+                action: 'source-builder', 
+                icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>`, 
+                text: t('toolsbar_button_source_builder', null, '添加抓取源'), 
+                class: 'nws-button-source-builder' 
             },
             { 
                 action: 'settings', 
@@ -107,17 +125,44 @@ class ToolbarUIManager {
         
         buttons.forEach(btnConfig => {
             const button = document.createElement('button');
+            button.type = 'button';
             button.className = `nws-toolbar-button ${btnConfig.class}`;
             button.dataset.action = btnConfig.action;
             button.dataset.tooltip = btnConfig.text;
             button.innerHTML = `
                 <div class="nws-button-icon">${btnConfig.icon}</div>
+                <span class="nws-button-text">${btnConfig.text}</span>
             `;
             buttonContainer.appendChild(button);
         });
         
         toolbar.appendChild(buttonContainer);
         return toolbar;
+    }
+
+    toggleExpanded() {
+        const toolbar = document.getElementById('nws-toolbar');
+        if (!toolbar) return;
+        const expanded = !toolbar.classList.contains('expanded');
+        toolbar.classList.toggle('expanded', expanded);
+        const trigger = toolbar.querySelector('.nws-toolbar-trigger');
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', String(expanded));
+        }
+        syncTranslationUi();
+        syncHighlightUi();
+    }
+
+    collapse() {
+        const toolbar = document.getElementById('nws-toolbar');
+        if (!toolbar || !toolbar.classList.contains('expanded')) return;
+        toolbar.classList.remove('expanded');
+        const trigger = toolbar.querySelector('.nws-toolbar-trigger');
+        if (trigger) {
+            trigger.setAttribute('aria-expanded', 'false');
+        }
+        syncTranslationUi();
+        syncHighlightUi();
     }
 
     createBatchDownloadModal(images) {
@@ -207,7 +252,7 @@ class ToolbarUIManager {
                 <div class="nws-error-title">${t('toolsbar_error_title', null, '错误')}</div>
                 <div class="nws-error-message">${message}</div>
             </div>
-            <button class="nws-close-btn" data-action="close">×</button>
+            <button class="nws-error-close-btn" type="button" data-action="close" title="${t('common_close', null, '关闭')}">×</button>
         `;
         return notification;
     }
@@ -241,6 +286,24 @@ class ToolbarUIManager {
             </div>
         `;
         return overlay;
+    }
+
+    createLoadingToast(message) {
+        const toast = document.createElement('div');
+        toast.className = 'nws-loading-toast';
+        toast.setAttribute('role', 'status');
+
+        toast.innerHTML = `
+            <span class="nws-loading-toast-spinner" aria-hidden="true"></span>
+            <div class="nws-loading-toast-body">
+                <div class="nws-loading-toast-title">${message}</div>
+                <div class="nws-progress-container nws-loading-toast-progress">
+                    <div class="nws-progress-fill"></div>
+                </div>
+                <div class="nws-progress-text">${t('toolsbar_loading_preparing', null, '准备中...')}</div>
+            </div>
+        `;
+        return toast;
     }
 
     createModernModal(title, icon, content) {
@@ -286,7 +349,7 @@ function showErrorNotification(message) {
             }
         }, 5000);
         
-        const closeBtn = toolbarSafeQuerySelector('.nws-close-btn', notification);
+        const closeBtn = toolbarSafeQuerySelector('.nws-error-close-btn', notification);
         if (closeBtn) {
             closeBtn.addEventListener('click', () => notification.remove());
         }
@@ -328,6 +391,8 @@ async function isToolbarAllowed() {
     return true;
 }
 
+let translationStateListenerInstalled = false;
+
 async function initToolbar() {
     //console.log('[Toolsbar] 开始初始化工具栏');
     
@@ -336,6 +401,9 @@ async function initToolbar() {
     }
     const allowed = await isToolbarAllowed();
     if (!allowed) {
+        // 黑名单站点虽不建工具栏，但 popup/右键仍可启动翻译，需保留页内关闭入口
+        setupTranslationStatusUi();
+        setupHighlightStatusUi();
         return false;
     }
     
@@ -349,9 +417,31 @@ async function initToolbar() {
         }
         
         toolbar.addEventListener('click', handleToolbarClick);
-        
+
         document.body.appendChild(toolbar);
         applyToolbarFallbackPositioning(toolbar);
+        if (!toolbar.dataset.nwsDragBound) {
+            toolbar.dataset.nwsDragBound = 'true';
+            setupToolbarDrag(toolbar);
+            restoreToolbarPosition(toolbar);
+        }
+
+        setupTranslationStatusUi();
+        setupHighlightStatusUi();
+
+        // Esc 关闭展开态
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                uiManager.collapse();
+            }
+        });
+
+        // 点击工具栏外部收起
+        document.addEventListener('mousedown', (event) => {
+            if (!toolbar.contains(event.target)) {
+                uiManager.collapse();
+            }
+        });
         //console.log('[Toolsbar] 工具栏初始化完成');
         return true;
     } catch (error) {
@@ -375,16 +465,206 @@ function applyToolbarFallbackPositioning(toolbar) {
     }
 }
 
+function applyToolbarPosition(toolbar, left, top) {
+    if (!toolbar) return { left: 0, top: 0 };
+    const width = toolbar.offsetWidth || 56;
+    const height = toolbar.offsetHeight || 56;
+    const maxWidth = Math.max(0, window.innerWidth - width);
+    const maxHeight = Math.max(0, window.innerHeight - height);
+    const clampedLeft = Math.min(Math.max(0, left), maxWidth);
+    const clampedTop = Math.min(Math.max(0, top), maxHeight);
+
+    // 就近边缘锚定：左半屏用 left 锚定（展开向右生长），右半屏用 right 锚定（展开向左生长）
+    if (clampedLeft + width / 2 <= window.innerWidth / 2) {
+        toolbar.style.setProperty('left', `${clampedLeft}px`, 'important');
+        toolbar.style.setProperty('right', 'auto', 'important');
+    } else {
+        toolbar.style.setProperty('right', `${window.innerWidth - clampedLeft - width}px`, 'important');
+        toolbar.style.setProperty('left', 'auto', 'important');
+    }
+    toolbar.style.setProperty('top', `${clampedTop}px`, 'important');
+    toolbar.style.setProperty('transform', 'none', 'important');
+    positionStatusPills();
+    return { left: clampedLeft, top: clampedTop };
+}
+
+function positionStatusPills() {
+    const statuses = Array.from(document.querySelectorAll('.nws-toolbar-status'))
+        .filter((item) => !item.hidden);
+    if (statuses.length === 0) return;
+    const toolbar = document.getElementById('nws-toolbar');
+    if (!toolbar) return;
+
+    const rect = toolbar.getBoundingClientRect();
+    const GAP = 6;
+
+    // 逐个累加实际高度，unknown 用 28 兜底
+    const heights = statuses.map((item) => item.offsetHeight || 28);
+    const total = heights.reduce((sum, h) => sum + h, 0) + GAP * (statuses.length - 1);
+
+    // 默认贴工具栏正下方；放不下且上方放得下则整体翻上方，否则贴底夹取
+    let startTop = rect.bottom + 10;
+    if (startTop + total > window.innerHeight && rect.top - 10 - total >= 0) {
+        startTop = rect.top - 10 - total;
+    } else if (startTop + total > window.innerHeight) {
+        startTop = Math.max(0, window.innerHeight - total - 4);
+    }
+
+    // 横向保持右缘与工具栏右缘对齐，按可用宽度夹取，不随中线换边（避免拖动跳变）
+    let cursorTop = startTop;
+    statuses.forEach((status, index) => {
+        const statusHeight = heights[index];
+        const statusWidth = status.offsetWidth || 0;
+        const maxLeft = Math.max(0, window.innerWidth - statusWidth);
+        let statusLeft = rect.right - statusWidth;
+        statusLeft = Math.min(Math.max(0, statusLeft), maxLeft);
+        status.style.setProperty('left', `${statusLeft}px`, 'important');
+        status.style.setProperty('right', 'auto', 'important');
+        status.style.setProperty('top', `${cursorTop}px`, 'important');
+        cursorTop += statusHeight + GAP;
+    });
+}
+
+function saveToolbarPosition(position) {
+    try {
+        chrome.storage.local.set({ [TOOLBAR_POSITION_KEY]: position });
+    } catch (error) {
+        console.warn('[Toolsbar] 保存工具栏位置失败:', error);
+    }
+}
+
+function restoreToolbarPosition(toolbar) {
+    try {
+        chrome.storage.local.get(TOOLBAR_POSITION_KEY)
+            .then((result) => {
+                const position = result ? result[TOOLBAR_POSITION_KEY] : null;
+                if (!position || !toolbar.isConnected) return;
+                const left = position.left;
+                const top = position.top;
+                if (typeof left !== 'number' || typeof top !== 'number') return;
+                if (!Number.isFinite(left) || !Number.isFinite(top)) return;
+                applyToolbarPosition(toolbar, left, top);
+            })
+            .catch((error) => {
+                // extension context invalidated 等场景：保持默认定位即可
+                console.warn('[Toolsbar] 恢复工具栏位置失败:', error);
+            });
+    } catch (error) {
+        console.warn('[Toolsbar] 恢复工具栏位置异常:', error);
+    }
+}
+
+function suppressToolbarClick() {
+    const suppressor = (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+    };
+    document.addEventListener('click', suppressor, true);
+    setTimeout(() => {
+        document.removeEventListener('click', suppressor, true);
+    }, 300);
+}
+
+function setupToolbarDrag(toolbar) {
+    if (!toolbar) return;
+    const trigger = toolbar.querySelector('.nws-toolbar-trigger');
+    if (!trigger) return;
+
+    let activePointerId = null;
+    let originLeft = 0;
+    let originTop = 0;
+    let startX = 0;
+    let startY = 0;
+    let moved = false;
+
+    const finishDrag = (event) => {
+        if (activePointerId === null) return;
+        if (event && typeof event.pointerId === 'number' && event.pointerId !== activePointerId) return;
+
+        const didMove = moved;
+        activePointerId = null;
+        moved = false;
+        toolbar.classList.remove('nws-toolbar-dragging');
+
+        if (didMove) {
+            const rect = toolbar.getBoundingClientRect();
+            const applied = applyToolbarPosition(toolbar, rect.left, rect.top);
+            saveToolbarPosition({ left: applied.left, top: applied.top });
+            // 吞掉紧随拖动结束的 click，避免误触发展开/收起
+            suppressToolbarClick();
+        }
+    };
+
+    trigger.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        if (activePointerId !== null) return;
+
+        const rect = toolbar.getBoundingClientRect();
+        // 仅记录起点，不写任何 inline 样式：纯点击保持默认定位与展开方向
+        activePointerId = event.pointerId;
+        originLeft = rect.left;
+        originTop = rect.top;
+        startX = event.clientX;
+        startY = event.clientY;
+        moved = false;
+
+        try {
+            trigger.setPointerCapture(event.pointerId);
+        } catch (error) {
+            // 部分场景（如合成事件）capture 失败，降级为不捕获
+        }
+        toolbar.classList.add('nws-toolbar-dragging');
+        event.preventDefault();
+    });
+
+    trigger.addEventListener('pointermove', (event) => {
+        if (activePointerId === null || event.pointerId !== activePointerId) return;
+
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (!moved && Math.abs(dx) < TOOLBAR_DRAG_THRESHOLD && Math.abs(dy) < TOOLBAR_DRAG_THRESHOLD) {
+            return;
+        }
+        moved = true;
+        applyToolbarPosition(toolbar, originLeft + dx, originTop + dy);
+        event.preventDefault();
+    });
+
+    trigger.addEventListener('pointerup', finishDrag);
+    trigger.addEventListener('pointercancel', finishDrag);
+    trigger.addEventListener('lostpointercapture', finishDrag);
+
+    // 视口变化时重新夹取已自定义的位置（默认 right/top 定位不参与）
+    window.addEventListener('resize', () => {
+        if (!toolbar.style.left) {
+            // 默认定位下工具栏不重排，但状态胶囊仍需跟随视口重排
+            positionStatusPills();
+            return;
+        }
+        const rect = toolbar.getBoundingClientRect();
+        applyToolbarPosition(toolbar, rect.left, rect.top);
+    });
+}
+
 function handleToolbarClick(event) {
     // 阻止事件冒泡，防止触发页面上其他元素的点击事件
     // 对工具栏内的所有点击都生效，不仅仅是按钮
     event.stopPropagation();
+    event.preventDefault();
+
+    // 手柄点击：切换展开/收起
+    const trigger = event.target.closest('.nws-toolbar-trigger');
+    if (trigger) {
+        uiManager.toggleExpanded();
+        return;
+    }
 
     const button = event.target.closest('.nws-toolbar-button');
     if (!button) return;
-    
-    event.preventDefault();
-    
+
+    // 点击动作按钮后收起工具栏
+    uiManager.collapse();
+
     const action = button.dataset.action;
     switch (action) {
         case 'batch-download':
@@ -395,6 +675,9 @@ function handleToolbarClick(event) {
             break;
         case 'summary':
             handleSummary();
+            break;
+        case 'source-builder':
+            chrome.runtime.sendMessage({ action: 'openSidePanel', view: 'builder' });
             break;
         case 'element-highlight':
             handleElementHighlight();
@@ -421,7 +704,6 @@ async function handleElementHighlight() {
     }
     
     const highlighter = window.NWSModules.ElementHighlighterModule;
-    const button = toolbarSafeQuerySelector('.nws-button-highlight');
 
     try {
         if (!highlighter.initialized && typeof highlighter.initialize === 'function') {
@@ -438,36 +720,24 @@ async function handleElementHighlight() {
 
         if (!isCurrentlyEnabled) {
             await highlighter.enable();
-            if (button) {
-                button.classList.add('active');
-                const textElement = toolbarSafeQuerySelector('.nws-button-text', button);
-                if (textElement) {
-                    textElement.textContent = t('toolsbar_highlight_disable_label', null, '关闭高亮');
-                }
-            }
-            
+
             showSuccessNotification(
                 t('toolsbar_highlight_enabled_title', null, '元素高亮已启用'),
                 t('toolsbar_highlight_enabled_detail', null, '• 鼠标悬停查看元素信息<br>• 右键显示操作菜单<br>• Ctrl+C 复制选择器<br>• Ctrl+Shift+C 复制样式')
             );
-            
+            syncHighlightUi();
+
             //console.log('[ElementHighlight] 元素高亮功能已启用');
         } else {
             await highlighter.disable();
-            if (button) {
-                button.classList.remove('active');
-                const textElement = toolbarSafeQuerySelector('.nws-button-text', button);
-                if (textElement) {
-                    textElement.textContent = t('toolsbar_highlight_enable_label', null, '元素高亮');
-                }
-            }
-            
+
             showSuccessNotification(t('toolsbar_highlight_disabled_title', null, '元素高亮已禁用'), '');
-            
+            syncHighlightUi();
+
             //console.log('[Toolsbar] 元素高亮功能已禁用');
         }
     } catch (error) {
-        const message = error?.message || '未知错误';
+        const message = error?.message || t('common_unknown_error', null, '未知错误');
         console.error('[ElementHighlight] 切换失败:', error);
         showErrorNotification(t('toolsbar_highlight_enable_failed', [message], `元素高亮切换失败: ${message}`));
     }
@@ -734,6 +1004,233 @@ function getTranslationModuleInstance() {
     return null;
 }
 
+function isPageTranslationRunning() {
+    const module = getTranslationModuleInstance();
+    return !!module && module.isPageTranslationActive === true;
+}
+
+function getElementHighlighterModuleInstance() {
+    const direct = window.NWSModules?.ElementHighlighterModule;
+    if (direct && typeof direct.enable === 'function') {
+        return direct;
+    }
+    if (window.NWSModules && typeof window.NWSModules.get === 'function') {
+        const instance = window.NWSModules.get('ElementHighlighterModule');
+        if (instance && typeof instance.enable === 'function') {
+            return instance;
+        }
+    }
+    if (window.NWSTools && typeof window.NWSTools.getModule === 'function') {
+        const instance = window.NWSTools.getModule('ElementHighlighterModule');
+        if (instance && typeof instance.enable === 'function') {
+            return instance;
+        }
+    }
+    return null;
+}
+
+function isElementHighlightRunning() {
+    const module = getElementHighlighterModuleInstance();
+    return !!module && module.enabled === true;
+}
+
+function syncTranslationUi() {
+    const active = isPageTranslationRunning();
+    const toolbar = document.getElementById('nws-toolbar');
+
+    const translateButton = toolbar ? toolbar.querySelector('.nws-button-translate') : null;
+    if (translateButton) {
+        translateButton.classList.toggle('active', active);
+        translateButton.setAttribute('aria-pressed', String(active));
+        const labelText = active
+            ? t('toolsbar_translate_disable', null, '关闭翻译')
+            : t('toolsbar_button_translate', null, '网页翻译');
+        const textElement = translateButton.querySelector('.nws-button-text');
+        if (textElement && textElement.textContent !== labelText) {
+            textElement.textContent = labelText;
+        }
+        if (translateButton.dataset.tooltip !== labelText) {
+            translateButton.dataset.tooltip = labelText;
+        }
+        if (translateButton.title !== labelText) {
+            translateButton.title = labelText;
+        }
+    }
+
+    // 胶囊可能被宿主页 hydration 移除，缺失时立即重建（ensureTranslateStatusControl 不调用 sync，无递归）
+    const status = document.getElementById('nws-translate-status') || ensureTranslateStatusControl();
+    if (status) {
+        const statusText = status.querySelector('.nws-toolbar-status-text');
+        if (statusText) {
+            statusText.textContent = t('toolsbar_translate_status', null, '翻译已开启');
+        }
+        const statusAction = status.querySelector('.nws-toolbar-status-action');
+        if (statusAction) {
+            statusAction.textContent = t('toolsbar_translate_status_action', null, '关闭');
+        }
+        const ariaText = t('toolsbar_translate_status_aria', null, '关闭网页翻译');
+        status.setAttribute('aria-label', ariaText);
+        status.title = ariaText;
+        status.hidden = !active || Boolean(toolbar && toolbar.classList.contains('expanded'));
+        if (!status.hidden) {
+            positionStatusPills();
+        }
+    }
+}
+
+function ensureTranslateStatusControl() {
+    return ensureToolbarStatusControl({
+        id: 'nws-translate-status',
+        extraClass: 'nws-translate-status',
+        onClick: handleTranslateStatusClose,
+    });
+}
+
+async function handleTranslateStatusClose() {
+    const module = getTranslationModuleInstance();
+    try {
+        if (module && typeof module.stopTranslation === 'function') {
+            await module.stopTranslation();
+            showSuccessNotification(t('toolsbar_translate_disabled', null, '网页翻译已关闭'), '');
+        }
+    } catch (error) {
+        console.warn('[Toolsbar] 关闭网页翻译失败:', error);
+        showErrorNotification(error?.message || t('common_unknown_error', null, '未知错误'));
+    } finally {
+        syncTranslationUi();
+    }
+}
+
+function setupHighlightStatusUi() {
+    ensureHighlightStatusControl();
+    syncHighlightUi();
+}
+
+function syncHighlightUi() {
+    const active = isElementHighlightRunning();
+    const toolbar = document.getElementById('nws-toolbar');
+
+    const highlightButton = toolbar ? toolbar.querySelector('.nws-button-highlight') : null;
+    if (highlightButton) {
+        highlightButton.classList.toggle('active', active);
+        highlightButton.setAttribute('aria-pressed', String(active));
+        const labelText = active
+            ? t('toolsbar_highlight_disable_label', null, '关闭高亮')
+            : t('toolsbar_highlight_enable_label', null, '元素高亮');
+        const textElement = highlightButton.querySelector('.nws-button-text');
+        if (textElement && textElement.textContent !== labelText) {
+            textElement.textContent = labelText;
+        }
+        if (highlightButton.dataset.tooltip !== labelText) {
+            highlightButton.dataset.tooltip = labelText;
+        }
+        if (highlightButton.title !== labelText) {
+            highlightButton.title = labelText;
+        }
+    }
+
+    // 胶囊可能被宿主页 hydration 移除，缺失时立即重建（ensureHighlightStatusControl 不调用 sync，无递归）
+    const status = document.getElementById('nws-highlight-status') || ensureHighlightStatusControl();
+    if (status) {
+        const statusText = status.querySelector('.nws-toolbar-status-text');
+        if (statusText) {
+            statusText.textContent = t('toolsbar_highlight_status', null, '元素高亮已开启');
+        }
+        const statusAction = status.querySelector('.nws-toolbar-status-action');
+        if (statusAction) {
+            statusAction.textContent = t('toolsbar_highlight_status_action', null, '关闭');
+        }
+        const ariaText = t('toolsbar_highlight_status_aria', null, '关闭元素高亮');
+        status.setAttribute('aria-label', ariaText);
+        status.title = ariaText;
+        status.hidden = !active || Boolean(toolbar && toolbar.classList.contains('expanded'));
+        if (!status.hidden) {
+            positionStatusPills();
+        }
+    }
+}
+
+function ensureHighlightStatusControl() {
+    return ensureToolbarStatusControl({
+        id: 'nws-highlight-status',
+        extraClass: 'nws-highlight-status',
+        onClick: handleHighlightStatusClose,
+    });
+}
+
+async function handleHighlightStatusClose() {
+    const module = getElementHighlighterModuleInstance();
+    if (!module || typeof module.disable !== 'function') {
+        syncHighlightUi();
+        return;
+    }
+    try {
+        await module.disable();
+        showSuccessNotification(t('toolsbar_highlight_disabled_title', null, '元素高亮已禁用'), '');
+    } catch (error) {
+        console.warn('[Toolsbar] 关闭元素高亮失败:', error);
+        showErrorNotification(error?.message || t('common_unknown_error', null, '未知错误'));
+    } finally {
+        syncHighlightUi();
+    }
+}
+
+function ensureToolbarStatusControl(options) {
+    const existing = document.getElementById(options.id);
+    if (existing) return existing;
+
+    const status = document.createElement('button');
+    status.type = 'button';
+    status.id = options.id;
+    status.className = 'nws-toolbar-status';
+    if (options.extraClass) {
+        status.classList.add(options.extraClass);
+    }
+    status.hidden = true;
+    status.innerHTML = `
+        <span class="nws-toolbar-status-text"></span>
+        <span class="nws-toolbar-status-action"></span>
+    `;
+    status.addEventListener('click', async () => {
+        await options.onClick();
+    });
+
+    const toolbar = document.getElementById('nws-toolbar');
+    if (toolbar && toolbar.parentNode) {
+        // 默认插到工具栏之后；若已有其他状态胶囊则排到最后一个之后，保证纵向堆叠顺序稳定
+        const existing = toolbar.parentNode.querySelectorAll('.nws-toolbar-status');
+        if (existing.length > 0) {
+            const last = existing[existing.length - 1];
+            last.parentNode.insertBefore(status, last.nextSibling);
+        } else {
+            toolbar.parentNode.insertBefore(status, toolbar.nextSibling);
+        }
+    } else {
+        const existing = document.body.querySelectorAll(':scope > .nws-toolbar-status');
+        if (existing.length > 0) {
+            const last = existing[existing.length - 1];
+            last.parentNode.insertBefore(status, last.nextSibling);
+        } else {
+            document.body.appendChild(status);
+        }
+    }
+    positionStatusPills();
+    return status;
+}
+
+function setupTranslationStatusUi() {
+    // 翻译状态事件只监听一次
+    if (!translationStateListenerInstalled) {
+        document.addEventListener('nws:translation-state', () => syncTranslationUi());
+        translationStateListenerInstalled = true;
+    }
+    // 胶囊可能被宿主页 hydration（如 TDS）从 DOM 移除，因此每次都按需重建；
+    // ensureTranslateStatusControl 以 getElementById 幂等，存在则直接返回
+    ensureTranslateStatusControl();
+    // 覆盖"模块在监听挂载前已自动翻译"的场景
+    syncTranslationUi();
+}
+
 function getSummaryModuleInstance() {
     const direct = window.NWSModules?.SummaryModule;
     if (direct && typeof direct.summarizePage === 'function') {
@@ -822,7 +1319,8 @@ async function handleTranslate(options = {}) {
 
             if (!options.mode && !options.directStart && isRunning && typeof translationModule.stopTranslation === 'function') {
                 await translationModule.stopTranslation();
-                showSuccessNotification(t('toolsbar_translate_disabled', null, '翻译已关闭'), '');
+                syncTranslationUi();
+                showSuccessNotification(t('toolsbar_translate_disabled', null, '网页翻译已关闭'), '');
                 return;
             }
             if (options.mode) {
@@ -833,6 +1331,7 @@ async function handleTranslate(options = {}) {
                 const mode = translationModule.config?.translationMode || 'bilingual';
                 translatedCount = await translationModule.translatePage(null, mode);
             }
+            syncTranslationUi();
             if (translatedCount === 0) {
                 showErrorNotification(t('toolsbar_translate_empty', null, '未发现可翻译内容'));
             }
@@ -911,31 +1410,48 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     switch (request.type || request.command || request.action) {
         case 'requestSummary':
             handleSummaryRequest();
+            sendResponse({ success: true });
             break;
         case 'translatePage':
             handleTranslate({ mode: request.mode, directStart: Boolean(request.directStart) });
+            sendResponse({ success: true });
             break;
         case 'summarizePage':
             handleSummary();
+            sendResponse({ success: true });
             break;
         case 'downloadAllImages':
             handleBatchDownload();
+            sendResponse({ success: true });
             break;
         case 'toggleElementHighlight':
             handleElementHighlight();
+            sendResponse({ success: true });
             break;
-        case 'toggleSidebar':
-            if (window.NWSSidebarController) {
-                window.NWSSidebarController.toggleSidebar();
-                sendResponse({ success: true });
-            } else {
-                console.warn('[Toolsbar] SidebarController 不存在');
-                sendResponse({ success: false, error: 'SidebarController 不存在' });
+        case 'nwsSourcePicker': {
+            const picker = window.NWSModules?.get?.('sourcePicker');
+            if (!picker || typeof picker.handle !== 'function') {
+                sendResponse({ ok: false, error: 'picker_not_ready' });
+                break;
             }
-            break;
+            // analyze/start/stop/preview/getPage/aiContext/testCrawl 统一转发到
+            // sourcePicker.handle；aiContext/testCrawl 返回 Promise，用 sendResponse
+            // 异步回包并 return true 保持通道，其余命令仍为同步值（Promise.resolve 兼容）。
+            let result;
+            try {
+                result = picker.handle(request, sender);
+            } catch (error) {
+                sendResponse({ ok: false, error: error?.message || 'picker_error' });
+                break;
+            }
+            Promise.resolve(result)
+                .then((res) => sendResponse(res))
+                .catch((error) => sendResponse({ ok: false, error: { code: 'E_CONTEXT', message: String((error && error.message) || error) } }));
+            return true; // 保持通道
+        }
         default:
             //console.log('[Toolsbar] 未处理的消息类型:', request.type || request.command || request.action);
-            sendResponse({ success: false, error: '未支持的操作' });
+            sendResponse({ success: false, error: t('common_unsupported_action', null, '未支持的操作') });
     }
 });
 
@@ -996,23 +1512,36 @@ async function handleSummaryRequest() {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    //console.log('[Toolsbar] DOM加载完成，准备初始化工具栏');
-    initToolbar().then((created) => {
-        if (created) {
-            loadAndApplySettings();
-        }
-    });
-});
+function ensureToolbarCreated() {
+    initToolbar()
+        .then((created) => {
+            if (created) {
+                loadAndApplySettings();
+            }
+        })
+        .catch((error) => {
+            console.error('[Toolsbar] 初始化失败:', error);
+        });
+}
+
+document.addEventListener('DOMContentLoaded', ensureToolbarCreated);
 
 if (document.readyState === 'complete' || document.readyState === 'interactive') {
-    //console.log('[Toolsbar] 页面已加载，直接初始化工具栏');
-    initToolbar().then((created) => {
-        if (created) {
-            loadAndApplySettings();
-        }
-    });
+    ensureToolbarCreated();
 }
+
+// 兜底：慢加载/流式渲染页面可能在 DOMContentLoaded 前后错过初始化，
+// 页面 load 后再确保一次；仍缺失则延迟重试一次（覆盖 hydration 移除/初始化竞态）
+window.addEventListener('load', () => {
+    if (!document.getElementById('nws-toolbar')) {
+        ensureToolbarCreated();
+    }
+    setTimeout(() => {
+        if (!document.getElementById('nws-toolbar')) {
+            ensureToolbarCreated();
+        }
+    }, 500);
+});
 
 async function loadAndApplySettings() {
     try {

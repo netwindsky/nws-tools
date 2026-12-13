@@ -20,7 +20,7 @@ class NotificationModule extends ModuleBase {
             defaultConfig: {
                 defaultDuration: 3000,
                 maxNotifications: 5,
-                position: 'top-right', // top-right, top-left, bottom-right, bottom-left, center
+                position: 'bottom-right', // top-right, top-left, bottom-right, bottom-left, center
                 enableSound: false,
                 enableAnimation: true,
                 zIndex: 999999
@@ -267,10 +267,10 @@ class NotificationModule extends ModuleBase {
      */
     getDefaultIcon(type) {
         const icons = {
-            success: '✓',
-            error: '✕',
-            warning: '⚠',
-            info: 'ℹ'
+            success: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+            error: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
+            warning: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+            info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>'
         };
         return icons[type] || icons.info;
     }
@@ -291,6 +291,9 @@ class NotificationModule extends ModuleBase {
 
         const style = document.createElement('style');
         style.id = 'nws-notification-styles';
+        // 颜色/字体/圆角/阴影全部取自 css/tokens.css 令牌；
+        // 视觉规格与工具栏通知（css/enhanced-toolpanel.css 的
+        // .nws-error-notification / .nws-success-notification）保持一致。
         style.textContent = `
             .nws-notification-container {
                 position: fixed;
@@ -298,16 +301,26 @@ class NotificationModule extends ModuleBase {
                 pointer-events: none;
                 max-width: 400px;
                 min-width: 300px;
+                display: flex;
+                flex-direction: column;
+            }
+
+            /* 底部容器内新通知追加在下方 */
+            .nws-notification-container[data-position="bottom-right"],
+            .nws-notification-container[data-position="bottom-left"] {
+                flex-direction: column;
             }
 
             .nws-notification-container[data-position="top-right"] {
                 top: 20px;
                 right: 20px;
+                flex-direction: column;
             }
 
             .nws-notification-container[data-position="top-left"] {
                 top: 20px;
                 left: 20px;
+                flex-direction: column;
             }
 
             .nws-notification-container[data-position="bottom-right"] {
@@ -330,48 +343,43 @@ class NotificationModule extends ModuleBase {
                 pointer-events: auto;
                 margin-bottom: 10px;
                 padding: 12px 16px;
-                border-radius: 6px;
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                font-size: 14px;
-                line-height: 1.4;
+                border-radius: var(--nws-radius-md, 10px);
+                box-shadow: var(--nws-shadow-md, 0 8px 24px rgba(0, 0, 0, 0.16));
+                font-family: var(--nws-font-sans, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif);
+                font-size: var(--nws-font-size-sm, 13px);
+                line-height: 1.5;
+                border: 1px solid var(--nws-line, #dfe3e8);
+                background: var(--nws-surface, #ffffff);
+                color: var(--nws-ink, #1c1e21);
                 opacity: 0;
-                transform: translateX(100%);
-                transition: all 0.3s ease;
+                transform: translateY(8px);
+                transition: opacity 0.3s ease, transform 0.3s ease;
             }
 
             .nws-notification-show {
                 opacity: 1 !important;
-                transform: translateX(0) !important;
+                transform: translateY(0) !important;
             }
 
             .nws-notification-hide {
                 opacity: 0 !important;
-                transform: translateX(100%) !important;
+                transform: translateY(8px) !important;
             }
 
             .nws-notification-success {
-                background-color: #f0f9ff;
-                border-left: 4px solid #10b981;
-                color: #065f46;
+                border-left: 4px solid var(--nws-ok, #16803c);
             }
 
             .nws-notification-error {
-                background-color: #fef2f2;
-                border-left: 4px solid #ef4444;
-                color: #991b1b;
+                border-left: 4px solid var(--nws-danger, #c62f2f);
             }
 
             .nws-notification-warning {
-                background-color: #fffbeb;
-                border-left: 4px solid #f59e0b;
-                color: #92400e;
+                border-left: 4px solid var(--nws-warn, #9a6700);
             }
 
             .nws-notification-info {
-                background-color: #eff6ff;
-                border-left: 4px solid #3b82f6;
-                color: #1e40af;
+                border-left: 4px solid var(--nws-accent, #2563eb);
             }
 
             .nws-notification-content {
@@ -387,20 +395,43 @@ class NotificationModule extends ModuleBase {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-weight: bold;
-                font-size: 16px;
+                margin-top: 1px;
+            }
+
+            .nws-notification-success .nws-notification-icon {
+                color: var(--nws-ok, #16803c);
+            }
+
+            .nws-notification-error .nws-notification-icon {
+                color: var(--nws-danger, #c62f2f);
+            }
+
+            .nws-notification-warning .nws-notification-icon {
+                color: var(--nws-warn, #9a6700);
+            }
+
+            .nws-notification-info .nws-notification-icon {
+                color: var(--nws-accent, #2563eb);
+            }
+
+            .nws-notification-icon svg {
+                width: 20px;
+                height: 20px;
             }
 
             .nws-notification-message {
                 flex: 1;
                 word-wrap: break-word;
+                color: var(--nws-ink, #1c1e21);
             }
 
             .nws-notification-close {
                 flex-shrink: 0;
                 background: none;
                 border: none;
+                color: var(--nws-ink-2, #5f656d);
                 font-size: 18px;
+                line-height: 1;
                 cursor: pointer;
                 padding: 0;
                 width: 20px;
@@ -408,17 +439,20 @@ class NotificationModule extends ModuleBase {
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                opacity: 0.6;
+                border-radius: var(--nws-radius-sm, 6px);
+                opacity: 0.7;
                 transition: opacity 0.2s;
             }
 
             .nws-notification-close:hover {
                 opacity: 1;
+                color: var(--nws-ink, #1c1e21);
             }
 
-            @keyframes fadeOut {
-                from { opacity: 1; }
-                to { opacity: 0; }
+            @media (prefers-reduced-motion: reduce) {
+                .nws-notification {
+                    transition: none;
+                }
             }
         `;
         

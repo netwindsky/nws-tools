@@ -112,8 +112,6 @@ class StyleManager {
             style.setAttribute('media', media);
         }
 
-        // 添加样式属性用于调试
-        style.setAttribute('title', `${moduleName} Styles`);
         style.classList.add('nws-style');
 
         return style;
