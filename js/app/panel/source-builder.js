@@ -70,6 +70,22 @@
 
     const JSON_TOKENS = ['@text', '@html', '@href', '@datetime', '@x'];
 
+    // 取值 token 校验：不在 JSON_TOKENS 内（select 无对应 option）一律回退 '@text'，
+    // 避免写入后提交时被静默改值/丢失
+    function safeToken(raw) {
+        const v = String(raw == null ? '' : raw).trim();
+        return JSON_TOKENS.indexOf(v) !== -1 ? v : '@text';
+    }
+
+    // 子页抓取方式归一：后端只接受 requests / playwright / selenium；
+    // 旧值 'browser' 归一为 'playwright'（保留浏览器渲染意图），其余未知值回退 'requests'
+    function normalizeLinkMethod(raw) {
+        const v = String(raw == null ? '' : raw).trim().toLowerCase();
+        if (v === 'requests' || v === 'playwright' || v === 'selenium') return v;
+        if (v === 'browser') return 'playwright';
+        return 'requests';
+    }
+
     const DEFAULT_BASE_URL = 'http://127.0.0.1:9001';
 
     // ===== 状态 =====
@@ -98,7 +114,7 @@
         childUrl: '',            // 子页 URL（link rule/子页字段样例用）
         pageSwitch: null,        // { tabId, url, title } 页面切换提示（非源非子页时显示）
         listSelector: '',        // 列表容器选择器（点选/候选带出，仅记录）
-        preview: { count: 0, records: [], error: '' },
+        preview: { count: 0, records: [], error: '', domCount: null, suggest: null },
         // ===== 子页预览（第 5 组真实预览的子页部分；testCrawl 前 3 条）=====
         detailPreview: { records: [], error: '', loading: false },
         detailPreviewSeq: 0,
@@ -161,6 +177,153 @@
         clearTimeout(debounceTimers[key]);
         debounceTimers[key] = setTimeout(fn, ms == null ? 300 : ms);
     }
+
+    // ===== i18n =====
+    // 新增文案走 _locales（zh_CN/en）+ js/i18n/catalog.js；catalog 不可用时回退中文兜底。
+    const t = (key, fallback, placeholders) => {
+        if (window.I18nService && typeof window.I18nService.t === 'function') {
+            const message = window.I18nService.t(key, placeholders == null ? null : placeholders, fallback);
+            if (message) return message;
+        }
+        return fallback || key;
+    };
+
+    // ===== 样例 href 统一入口 =====
+    // 所有入口（规则卡下拉 / 真实预览表 link / 子页预览卡 link / 预览自动回填）
+    // 都经此函数写入链接规则的 sampleHref 并同步 state 与 DOM；不重复写状态同步代码。
+    // 目标规则：有显式规则下标用该下标；否则优先 active 规则，再退到第一条有选择器的规则。
+    // 自动回填（options.fillEmpty 且目标已有 sampleHref）不触发，保持「只补空」语义。
+    // 无任何链接规则时返回 false（调用方可自行提示，如 opensample 的空守卫 toast）。
+    function applySampleHref(url, options) {
+        const opts = options && typeof options === 'object' ? options : {};
+        const value = String(url == null ? '' : url).trim();
+        if (!value) return false;
+        let idx = typeof opts.ruleIndex === 'number' ? opts.ruleIndex : -1;
+        if (idx < 0 || !state.linkRules[idx]) {
+            idx = state.activeLinkIndex;
+        }
+        if (idx < 0 || !state.linkRules[idx]) {
+            idx = state.linkRules.findIndex((r) => r && r.selector && r.selector.trim());
+        }
+        const rule = idx >= 0 ? state.linkRules[idx] : null;
+        if (!rule) return false;
+        if (opts.fillEmpty && rule.sampleHref) return false;
+        if (rule.sampleHref === value) return false;
+        rule.sampleHref = value;
+        renderLinks();
+        scheduleRequestPreview();
+        return true;
+    }
+
+    // 已抓取记录中的可识别绝对 http(s) URL（下拉选项 / 预览表 / 子页卡共用判据）
+    function crawledLinkRecords() {
+        const records = state.preview && state.preview.records;
+        if (!Array.isArray(records)) return [];
+        const seen = {};
+        const out = [];
+        records.forEach((r) => {
+            if (!r || typeof r !== 'object') return;
+            const link = String(r.link == null ? '' : r.link).trim();
+            if (!/^https?:\/\//i.test(link) || seen[link]) return;
+            seen[link] = true;
+            out.push(link);
+        });
+        return out;
+    }
+
+    // 下拉 option 可见文本：超长 URL 中间省略（value 仍是完整 URL）
+    function shortUrlText(url) {
+        const s = String(url || '');
+        return s.length <= 80 ? s : s.slice(0, 48) + '…' + s.slice(-24);
+    }
+
+    // 无有效链接规则时点击 link 的提示（与 opensample 空守卫同语义）
+    function sampleHrefNoRuleToast() {
+        showToast(t('sb_sample_no_rule', '请先添加链接规则。'), 'warn');
+    }
+
+    // ===== 跨源子页 origin 权限（background 代理抓取前置） =====
+    // content script 无 chrome.permissions；跨源子页代理抓取要求先授予子页
+    // origin 的 host 权限。chrome.permissions.request 必须在用户手势内作为
+    // 第一个异步动作发起，因此调用点都在点击处理函数最前面（见 bindEvents /
+    // source-ai.js testCrawl）。用户拒绝不抛错，继续走抓取由 content script
+    // 回报 need_permission 并由 UI 提示。
+
+    // 当前列表页 origin（源页锁定 URL 优先，其次当前 tab/page URL）。
+    function currentOrigin() {
+        const urls = [state.sourceUrl, (state.tab && state.tab.url) || '', (state.page && state.page.url) || ''];
+        for (const u of urls) {
+            try {
+                return new URL(u).origin;
+            } catch (error) { /* 非法/空 URL 跳过 */ }
+        }
+        return '';
+    }
+
+    // 待授权的子页 origins：真实预览记录的 link + 链接规则 sampleHref，
+    // 取 http(s) origin 去重，排除当前页 origin。
+    function pendingChildOrigins() {
+        const urls = [];
+        const records = state.preview && state.preview.records;
+        if (Array.isArray(records)) {
+            records.forEach((r) => {
+                if (r && typeof r === 'object' && r.link) urls.push(String(r.link));
+            });
+        }
+        state.linkRules.forEach((rule) => {
+            if (rule && rule.sampleHref) urls.push(String(rule.sampleHref));
+        });
+        const current = currentOrigin();
+        const seen = {};
+        const out = [];
+        urls.forEach((u) => {
+            try {
+                const origin = new URL(u).origin;
+                if (!/^https?:\/\//.test(origin) || origin === current || seen[origin]) return;
+                seen[origin] = true;
+                out.push(origin);
+            } catch (error) { /* 非法 URL 跳过 */ }
+        });
+        return out;
+    }
+
+    // 确保子页 origins 已授权：直接 permissions.request，不做 contains 预检。
+    // 原因：contains 回调在后续任务执行，用户手势已失效，后续 request 会失败
+    // （"This function must be called during a user gesture"）。已授权时 Chrome
+    // 立即回调 true 且不弹窗，因此无需预检。必须在用户手势内同步调用；不抛异常。
+    // @param {string[]} origins origin 字符串（如 https://original.ifeng.com）
+    // @returns {Promise<{ok: boolean, denied: string[]}>}
+    function ensureOriginsPermission(origins) {
+        const list = Array.isArray(origins) ? origins : [];
+        if (!list.length) return Promise.resolve({ ok: true, denied: [] });
+        const current = currentOrigin();
+        const filtered = [];
+        const seen = {};
+        list.forEach((o) => {
+            const origin = String(o || '');
+            if (!/^https?:\/\/.+/.test(origin) || origin === current || seen[origin]) return;
+            seen[origin] = true;
+            filtered.push(origin);
+        });
+        if (!filtered.length) return Promise.resolve({ ok: true, denied: [] });
+        return new Promise((resolve) => {
+            try {
+                // 同步发起，不加任何 await/回调层，保证调用点手势有效
+                chrome.permissions.request({ origins: filtered.map((o) => o + '/*') }, (ok) => {
+                    if (chrome.runtime.lastError) {
+                        resolve({ ok: false, denied: filtered, error: chrome.runtime.lastError.message });
+                        return;
+                    }
+                    resolve(ok ? { ok: true, denied: [] } : { ok: false, denied: filtered });
+                });
+            } catch (error) {
+                resolve({ ok: false, denied: filtered, error: String((error && error.message) || error) });
+            }
+        });
+    }
+
+    // 点击入口包装已内联到各监听器最前面（btnDetailPreview 点击 / source-ai.js
+    // 测试抓取按钮经 bridge.ensureOriginsPermission），不再提供通用包装函数。
 
     // ===== 标签页绑定 =====
     function queryActiveTab() {
@@ -228,6 +391,45 @@
     // 有效规则：selector 非空才进 payload/校验
     function validLinkRules() {
         return state.linkRules.filter((rule) => rule && rule.selector && rule.selector.trim());
+    }
+
+    // link 字段迁移：后端跳过 template.attr 的 'link' 键（链接必须放 template.links），
+    // 故把字段映射中名为 'link' 且有选择器的行转为链接规则条目：
+    //   - 按 selector 去重（已有同 selector 规则则复用，不重复添加）；
+    //   - 从 state.fields 移除该行（DOM 为准 collectFieldsFromDom，state 同步后重建行）；
+    //   - 迁移出规则且 depth 为 0 时抬到至少 1（depth=0 + 链接规则会被 validate 拦截）；
+    //   - 有实际变更时重渲染 fields/links 并同步预览。
+    // 调用时机：applyAiSuggestions 合并后、doImport 校验前、restore 之后。
+    function migrateLinkFieldToRule() {
+        if (!els.fields) return 0;
+        // DOM 为准同步（用户可能刚输入未同步 state.fields）
+        const domFields = collectFieldsFromDom();
+        const linkRows = domFields.filter((f) => f.name.trim() === 'link');
+        if (!linkRows.length) return 0;
+
+        let migrated = 0;
+        linkRows.forEach((f) => {
+            const selector = (f.selector || '').trim();
+            if (!selector) return; // 无选择器的空 link 行不迁移（validate 仍要求补全）
+            const exists = state.linkRules.some((r) => r && r.selector && r.selector.trim() === selector);
+            if (!exists) {
+                const rule = makeLinkRule(selector, aiSampleHref());
+                state.linkRules.push(rule);
+                migrated += 1;
+            }
+        });
+
+        state.fields = domFields.filter((f) => f.name.trim() !== 'link');
+        renderFields();
+
+        if (migrated > 0) {
+            // depth=0 与链接规则冲突（validate 会拦）：自动抬到 1
+            if (els.depth && (Number(els.depth.value) || 0) < 1) els.depth.value = '1';
+            clampActiveLinkIndex();
+            renderLinks();
+        }
+        scheduleRequestPreview();
+        return migrated;
     }
 
     // active 下标合法性收敛（删规则/清空后调用）
@@ -375,7 +577,7 @@
         state.filters = { custom: [], pick: [] };
         state.linkRules = [];
         state.activeLinkIndex = -1;
-        state.preview = { count: 0, records: [], error: '' };
+        state.preview = { count: 0, records: [], error: '', domCount: null, suggest: null };
         state.previewFilters = [];
         state.childMode = false;
         state.childTabId = null;
@@ -1113,6 +1315,25 @@
         renderLinksActive();
     }
 
+    // 「从已抓取列表选择」下拉：选项来自 state.preview.records 的 link（去重保序）；
+    // 无可用链接时禁用并显示占位项。value 为完整 URL，可见文本超长中间省略。
+    function samplePickOptionsHtml(rule) {
+        const links = crawledLinkRecords();
+        if (!links.length) {
+            return '<option value="" disabled selected>' + esc(t('sb_sample_pick_empty', '暂无已抓取链接')) + '</option>';
+        }
+        return links.map((link) =>
+            '<option value="' + esc(link) + '"' + (rule && rule.sampleHref === link ? ' selected' : '') + '>' + esc(shortUrlText(link)) + '</option>'
+        ).join('');
+    }
+
+    // 下拉 change 后重建选项：当前规则已有 sampleHref 时恢复为选中态
+    function refreshSamplePick(rule) {
+        const pick = els.links.querySelector('[data-role="samplepick"]');
+        if (!pick) return;
+        pick.innerHTML = samplePickOptionsHtml(rule);
+    }
+
     function linkRuleCardHtml(rule, i) {
         const isCurrentChild = state.childMode && state.childUrl &&
             rule.sampleHref && normUrl(rule.sampleHref) === normUrl(state.childUrl);
@@ -1132,13 +1353,19 @@
                     '<input type="text" class="nws-input nws-sb-mono" data-role="selector" aria-label="链接选择器（相对列表项）" placeholder="链接选择器，如 a.detail" value="' + esc(rule.selector) + '">' +
                     '<select class="nws-select" data-role="method" aria-label="子页抓取方式">' +
                         '<option value="requests"' + (rule.method === 'requests' ? ' selected' : '') + '>requests</option>' +
-                        '<option value="browser"' + (rule.method === 'browser' ? ' selected' : '') + '>browser</option>' +
+                        '<option value="playwright"' + (rule.method === 'playwright' ? ' selected' : '') + '>playwright</option>' +
                     '</select>' +
                 '</div>' +
-                '<p class="nws-field-hint nws-sb-link-meta">样例 href：' + (rule.sampleHref ? esc(rule.sampleHref) : '未获取') + '</p>' +
+                '<p class="nws-field-hint nws-sb-link-meta">' + esc(t('sb_sample_href_label', '样例 href：')) + (rule.sampleHref ? esc(rule.sampleHref) : esc(t('sb_sample_not_set', '未获取'))) + '</p>' +
+                '<div class="nws-sb-lrow-samplepick">' +
+                    '<label class="nws-field-label" for="sbSamplePick' + i + '">' + esc(t('sb_sample_pick_label', '从已抓取列表选择')) + '</label>' +
+                    '<select class="nws-select" id="sbSamplePick' + i + '" data-role="samplepick" aria-label="' + esc(t('sb_sample_pick_label', '从已抓取列表选择')) + '">' +
+                        samplePickOptionsHtml(rule) +
+                    '</select>' +
+                '</div>' +
                 '<div class="nws-sb-lrow-actions">' +
-                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="picklink">页面选择链接</button>' +
-                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="opensample">打开样例子页</button>' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="picklink">' + esc(t('sb_sample_pick_page', '页面选择链接')) + '</button>' +
+                    '<button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" data-role="opensample">' + esc(t('sb_sample_open_child', '打开样例子页')) + '</button>' +
                 '</div>' +
                 '<div class="nws-sb-childfields" data-role="childwrap"></div>' +
             '</div>'
@@ -1408,14 +1635,20 @@
     }
 
     async function runPreview() {
-        if (state.restricted) return;
-        // 子页模式：列表 preview 暂停，保留源页最后一次 preview
+        if (state.restricted) {
+            // 受限页不抓取；仅清空上一次预览的 DOM 命中数/建议字段，避免旧值残留误导（不重渲染，保持既有行为）
+            if (state.preview) { state.preview.domCount = null; state.preview.suggest = null; }
+            return;
+        }
+        // 子页模式：跳过对当前子页页面重新执行 preview 抓取（避免 records 被覆盖成空），
+        // 但保留缓存记录：仍渲染真实预览表 / 子页预览卡 / 下拉选项，仅追加暂停说明。
         if (state.childMode) {
+            renderPreview({ keepDetail: true });
             renderChildPreviewNotice();
             return;
         }
         if (!state.itemSelector) {
-            state.preview = { count: 0, records: [], error: '尚未设置列表选择器。' };
+            state.preview = { count: 0, records: [], error: '尚未设置列表选择器。', domCount: null, suggest: null };
             state.previewFilters = [];
             renderPreview();
             scheduleRequestPreview();
@@ -1441,28 +1674,81 @@
             limit: 5,
         });
         if (!res.ok) {
-            state.preview = { count: 0, records: [], error: res.error || '预览失败。' };
+            state.preview = { count: 0, records: [], error: res.error || '预览失败。', domCount: null, suggest: null };
             state.previewFilters = [];
             renderPreview();
             scheduleRequestPreview();
             return;
         }
-        state.preview = { count: res.count || 0, records: res.records || [], error: '' };
+        // 旧版 content script 无 domCount/suggest 字段：Number.isFinite 校验后降级 null，提示不显示
+        state.preview = {
+            count: res.count || 0,
+            records: res.records || [],
+            error: '',
+            domCount: Number.isFinite(res.domCount) ? res.domCount : null,
+            suggest: (res.suggest && typeof res.suggest.selector === 'string') ? res.suggest : null,
+        };
         // picker preview 响应可带 filters:[{selector,matched,records}]（逐条过滤命中统计）；未返回时为空数组
         state.previewFilters = Array.isArray(res.filters) ? res.filters : [];
+        // AI 填充后的一次性自动纠正（见 applyAiSuggestions）：命中不足时自动换成可信建议选择器。
+        // 条件全部满足才替换；domCount >= 2 / 无 suggest / domCount 为 null（旧版 content）/ 已纠正过
+        // → 只把 pending 置 false 并停止，绝不循环。
+        tryAutoFixPreviewSelector();
         renderPreview();
         scheduleRequestPreview();
     }
 
-    // 子页模式预览区提示：保留源页最后一次 preview 记录，仅显示暂停说明
+    // AI 填充 item_selector 后的一次性自动纠正。仅在 applyAiSuggestions 写入成功后（pending）触发，
+    // 用户手动输入不设置标记；最多纠正一次，纠正后 pending=false，不会循环。
+    function tryAutoFixPreviewSelector() {
+        const fix = state.previewAutoFix;
+        if (!fix || !fix.pending) return;
+        const domCount = state.preview.domCount;
+        const sug = state.preview.suggest;
+        const canFix = Number.isFinite(domCount) && domCount < 2
+            && !!sug && typeof sug.selector === 'string' && sug.selector !== state.itemSelector
+            && fix.attempts < 1;
+        if (!canFix) {
+            fix.pending = false; // 不需要纠正（命中达标 / 无建议 / 旧版 content 无 domCount / 已纠正过）：停止
+            return;
+        }
+        // 沿用 renderSuggestHint 手动按钮的写法：写 els.itemSelector + state.itemSelector，派发 input/change
+        els.itemSelector.value = sug.selector;
+        state.itemSelector = sug.selector;
+        fix.attempts += 1;
+        fix.pending = false; // 一次性：纠正后不再触发，防循环
+        els.itemSelector.dispatchEvent(new Event('input', { bubbles: true }));
+        els.itemSelector.dispatchEvent(new Event('change', { bubbles: true }));
+        // 提示挂在标记对象上（而非 state.preview）：派发 input/change 触发的下一次防抖预览会整体
+        // 覆盖 state.preview，提示不会因重渲染丢失；下一次 AI 填充会重建标记对象，提示随之更新。
+        fix.notified = { selector: sug.selector, count: Number.isFinite(sug.count) ? sug.count : 0 };
+        renderPreview(); // 立即用纠正后的选择器重渲染，显示自动纠正提示
+        scheduleRequestPreview();
+    }
+
+    // 预览区一行提示：AI 填充后已自动改用建议选择器（复用 .nws-sb-preview-suggest 容器）。
+    function renderAutoFixNotice(info) {
+        if (!els.previewSuggest || !info) return;
+        els.previewSuggest.hidden = false;
+        els.previewSuggest.textContent = '';
+        const text = document.createElement('span');
+        text.className = 'nws-sb-suggest-text';
+        text.textContent = t('sb_preview_autofix_applied', '已自动改用建议选择器：$1（命中 $2 条）', [info.selector, info.count]);
+        els.previewSuggest.appendChild(text);
+    }
+
+    // 子页模式预览区提示：保留源页最后一次 preview 记录（表格/子页卡不隐藏、不清空），
+    // 仅在计数行追加暂停说明；返回列表页后 runPreview 会重新抓取覆盖。
     function renderChildPreviewNotice() {
-        if (els.previewTableWrap && !els.previewTableWrap.hidden) {
-            els.previewCount.textContent = '子页模式，列表预览暂停；返回列表页恢复';
+        const hasRecords = Array.isArray(state.preview.records) && state.preview.records.length > 0 && !state.preview.error;
+        if (hasRecords && els.previewTableWrap && !els.previewTableWrap.hidden) {
+            els.previewCount.textContent = t('sb_child_preview_paused', '子页模式，列表预览暂停；返回列表页恢复') + '（保留 ' + state.preview.count + ' 条记录）';
             els.previewError.hidden = true;
+            els.previewEmpty.hidden = true;
             return;
         }
         els.previewEmpty.hidden = false;
-        els.previewEmpty.textContent = '子页模式，列表预览暂停；返回列表页恢复。';
+        els.previewEmpty.textContent = t('sb_child_preview_paused', '子页模式，列表预览暂停；返回列表页恢复');
         els.previewCount.textContent = '';
         els.previewError.hidden = true;
     }
@@ -1473,9 +1759,11 @@
         return Object.values(r).map((v) => (v == null ? '' : String(v))).join(' ');
     }
 
-    function renderPreview() {
-        // 每次列表渲染先清空子页预览：错误/无记录/本地过滤为空时旧子页卡不残留
-        clearDetailPreview();
+    function renderPreview(opts) {
+        // 每次列表渲染先清空子页预览：错误/无记录/本地过滤为空时旧子页卡不残留。
+        // 子页模式（keepDetail）例外：保留已渲染的子页预览卡缓存展示，不清空。
+        const keepDetail = !!(opts && opts.keepDetail);
+        if (!keepDetail) clearDetailPreview();
         // 本地标签过滤（仅预览，不随导入提交）
         const includes = state.tagFilters.filter((f) => f.mode === 'include');
         const excludes = state.tagFilters.filter((f) => f.mode === 'exclude');
@@ -1489,12 +1777,20 @@
             });
         }
 
+        const domCount = Number.isFinite(state.preview.domCount) ? state.preview.domCount : null;
+        const extra = (domCount !== null && domCount !== state.preview.count)
+            ? ' · ' + t('sb_preview_dom_count', '页面元素 $1 个', [domCount])
+            : '';
+        // 「选择器可能过窄」提示：仅当前无错误且有建议时显示（error/空态分支隐藏，旧值不残留）。
+        // AI 自动纠正通知（previewAutoFix.notified）优先于普通建议，见 renderSuggestNotice。
+        const showSuggest = renderSuggestNotice();
         els.previewCount.textContent = state.preview.error
-            ? '' : '命中 ' + state.preview.count + ' 条' + (records.length !== state.preview.count ? '（本地过滤后显示 ' + records.length + ' 条）' : '');
+            ? '' : '命中 ' + state.preview.count + ' 条' + extra + (records.length !== state.preview.count ? '（本地过滤后显示 ' + records.length + ' 条）' : '');
         els.previewError.hidden = !state.preview.error;
         els.previewError.textContent = state.preview.error;
 
         if (state.preview.error) {
+            if (els.previewSuggest) { els.previewSuggest.textContent = ''; els.previewSuggest.hidden = true; }
             els.previewTableWrap.hidden = true;
             els.previewEmpty.hidden = false;
             els.previewEmpty.textContent = state.preview.error;
@@ -1502,6 +1798,7 @@
             return;
         }
         if (!records.length) {
+            if (els.previewSuggest) { els.previewSuggest.textContent = ''; els.previewSuggest.hidden = true; }
             els.previewTableWrap.hidden = true;
             els.previewEmpty.hidden = false;
             els.previewEmpty.textContent = state.preview.count === 0
@@ -1519,27 +1816,83 @@
         });
         let html = '<thead><tr>' + names.map((n) => '<th>' + esc(n) + '</th>').join('') + '</tr></thead><tbody>';
         records.forEach((r) => {
-            html += '<tr>' + names.map((n) => '<td>' + esc(recordText(r && r[n])) + '</td>').join('') + '</tr>';
+            html += '<tr>' + names.map((n) => {
+                const raw = r && r[n];
+                const text = recordText(raw);
+                // link 列（键名 link 或可识别绝对 http(s) URL）渲染为可点选按钮：
+                // 事件委托到表格容器（bindEvents），点击调 applySampleHref()。
+                if (n === 'link' || /^https?:\/\/\S+$/i.test(text)) {
+                    return '<td><button type="button" class="nws-sb-table-link" data-link="' + esc(text) + '">' + esc(text) + '</button></td>';
+                }
+                return '<td>' + esc(text) + '</td>';
+            }).join('') + '</tr>';
         });
         html += '</tbody>';
         els.previewTable.innerHTML = html;
 
-        // 预览拿到记录后补齐空 sampleHref 的链接规则（AI 回填场景）；
-        // 只调用 renderLinks() 刷新规则卡，不调度任何预览，避免循环。
+        // 预览拿到记录后补齐空 sampleHref 的链接规则（AI 回填场景）：
+        // 统一走 applySampleHref（fillEmpty 只补空），不直接改 state，避免循环。
         const first = state.preview.records && state.preview.records[0];
         if (first && first.link) {
-            let filled = false;
             state.linkRules.forEach((r) => {
                 if (r && r.selector && !r.sampleHref) {
-                    r.sampleHref = String(first.link);
-                    filled = true;
+                    applySampleHref(first.link, { fillEmpty: true, ruleIndex: state.linkRules.indexOf(r) });
                 }
             });
-            if (filled) renderLinks();
         }
+
+        // 「选择器可能过窄」提示：新一次 preview 成功结果会整体覆盖 state.preview.suggest，
+        // 旧提示随之消失（error/空态分支不显示）。
+        if (showSuggest) renderSuggestHint();
 
         // 列表渲染完成后调度子页预览（无有效链接规则/depth=0 时 runDetailPreview 自行清空）
         scheduleDetailPreview();
+    }
+
+    // 列表选择器命中过少时（content 返回 suggest），给出可一键替换的建议选择器。
+    // 必须用户点击按钮才替换；替换写回 els.itemSelector + state.itemSelector，
+    // 并派发 input/change 触发既有防抖预览（与 applyAiSuggestions 写 item_selector 的写法一致）。
+    function renderSuggestHint() {
+        const sug = state.preview.suggest;
+        const show = !!sug && !state.preview.error && !!els.previewSuggest;
+        els.previewSuggest.hidden = !show;
+        if (!show) {
+            els.previewSuggest.textContent = '';
+            return;
+        }
+        els.previewSuggest.textContent = '';
+        const text = document.createElement('span');
+        text.className = 'nws-sb-suggest-text';
+        text.textContent = t('sb_preview_suggest_narrow', '列表选择器可能过窄，建议使用：$1（命中 $2 条）', [sug.selector, sug.count]);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'nws-btn nws-btn-ghost nws-btn-sm';
+        btn.textContent = t('sb_preview_suggest_use', '使用建议选择器');
+        btn.addEventListener('click', () => {
+            if (!els.itemSelector) return;
+            els.itemSelector.value = sug.selector;
+            state.itemSelector = sug.selector;
+            els.itemSelector.dispatchEvent(new Event('input', { bubbles: true }));
+            els.itemSelector.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        els.previewSuggest.appendChild(text);
+        els.previewSuggest.appendChild(btn);
+    }
+
+    // 提示渲染优先级：AI 自动纠正通知（fix.notified，一次性标记对象携带）优先于普通「过窄建议」。
+    // 通知挂在标记对象而非 state.preview，避免下一次防抖预览覆盖 state.preview 后丢失。
+    // 返回是否渲染了普通建议（供 renderPreview 尾部渲染表格后复用）。
+    function renderSuggestNotice() {
+        const fix = state.previewAutoFix;
+        if (fix && fix.notified && els.previewSuggest) {
+            renderAutoFixNotice(fix.notified);
+            return false;
+        }
+        const show = !!state.preview.suggest && !state.preview.error && !!els.previewSuggest;
+        if (els.previewSuggest) els.previewSuggest.hidden = !show;
+        if (show) renderSuggestHint();
+        else if (els.previewSuggest) els.previewSuggest.textContent = '';
+        return show;
     }
 
     // ===== 子页预览（第 5 组：testCrawl 前 3 条子页，时间/正文/发布源）=====
@@ -1551,8 +1904,9 @@
     }
 
     async function runDetailPreview() {
-        // 受限页 / 子页模式不抓
-        if (state.restricted || state.childMode) { clearDetailPreview(); return; }
+        // 受限页不抓；子页模式保留已渲染的子页预览卡（缓存展示，不清空），仅跳过重新抓取
+        if (state.restricted) { clearDetailPreview(); return; }
+        if (state.childMode) return;
         const links = state.linkRules.filter((r) => r && r.selector && r.childFields && r.childFields.length);
         const depth = Number(els.depth.value) || 0;
         // 无选择器 / 无记录 / depth<=0 / 无有效链接规则 → 清空，不发请求
@@ -1563,7 +1917,12 @@
         const seq = ++state.detailPreviewSeq;
         state.detailPreview = { records: [], error: '', loading: true };
         renderDetailPreview();
-        const res = await testCrawl({ limit: 3 });
+        // 复用面板已渲染的列表记录（深拷贝一层浅结构，避免 content 侧改到面板引用），
+        // 保证子页预览与上方真实预览同一数据源、同一口径。
+        const res = await testCrawl({
+            limit: 3,
+            records: ((state.preview && state.preview.records) || []).map((r) => Object.assign({}, r)),
+        });
         if (seq !== state.detailPreviewSeq) return; // 旧响应：已被新请求/清空取代
         if (!res || !res.ok) {
             const raw = res && res.error;
@@ -1595,6 +1954,18 @@
     function detailSourceText(text) {
         const s = String(text == null ? '' : text).trim();
         return s.replace(/^来源\s*[:：]\s*/, '').trim();
+    }
+
+    // 子页预览头部「来源」：当前标签页 URL 的 origin（不显示完整路径）。
+    // 解析失败回退原文；无 URL 显示「未知页面」。
+    function detailOriginText() {
+        const url = (state.tab && state.tab.url) || '';
+        if (!url) return t('sb_detail_preview_origin_unknown', '未知页面');
+        try {
+            return new URL(url).origin || url;
+        } catch (error) {
+            return url;
+        }
     }
 
     function detailPreviewCard(rec) {
@@ -1640,9 +2011,14 @@
             card.appendChild(err);
         }
         if (r.link) {
-            const link = document.createElement('p');
+            const link = document.createElement('button');
+            link.type = 'button';
             link.className = 'nws-sb-detail-card-link';
+            link.dataset.link = String(r.link);
             link.textContent = String(r.link);
+            link.addEventListener('click', () => {
+                if (!applySampleHref(link.dataset.link)) sampleHrefNoRuleToast();
+            });
             card.appendChild(link);
         }
         return card;
@@ -1671,7 +2047,13 @@
         if (!dp.records.length) { clearDetailPreview(); return; }
 
         els.detailPreviewWrap.hidden = false;
-        els.detailPreviewCount.textContent = '子页 ' + dp.records.length + ' 条';
+        // 头部同时显示口径与来源（origin 兜底：URL 解析失败显示原文，无 URL 显示「未知页面」）
+        const listCount = (state.preview && state.preview.records && state.preview.records.length) || 0;
+        els.detailPreviewCount.textContent = t('sb_detail_preview_count', '子页 $1 条 · 列表 $2 条 · 来源 $3', [
+            dp.records.length,
+            listCount,
+            detailOriginText(),
+        ]);
         els.detailPreviewList.innerHTML = '';
         dp.records.forEach((rec) => {
             els.detailPreviewList.appendChild(detailPreviewCard(rec));
@@ -1717,7 +2099,8 @@
         if (els.note.value.trim()) source.note = els.note.value.trim();
 
         // template
-        const template = { selector: { css: state.itemSelector, value: '@text' } };
+        // selector.value 按后端文档要求固定 '@node'（'@text' 会额外写 value 字段且与 attr 冲突）
+        const template = { selector: { css: state.itemSelector, value: '@node' } };
         const filters = allFilterCss();
         if (filters.length) template.filters = filters;
         const attr = {};
@@ -1730,18 +2113,19 @@
         }
         template.attr = attr;
 
-        // 仅提交 selector 非空的有效规则；空规则（用户尚未配置）不进 payload
+        // 仅提交 selector 非空的有效规则；空规则（用户尚未配置）不进 payload。
+        // method 一律经 normalizeLinkMethod 归一（旧值 'browser' → 'playwright'）
         const validRules = validLinkRules();
         if (validRules.length) {
             template.links = validRules.map((rule) => {
                 const linkAttr = {};
                 (rule.childFields || []).forEach((f) => {
                     // childFields 无效项（缺名称/选择器）忽略
-                    if (f.name && f.selector) linkAttr[f.name] = { css: f.selector, value: f.token || '@text' };
+                    if (f.name && f.selector) linkAttr[f.name] = { css: f.selector, value: safeToken(f.token) };
                 });
                 return {
                     selector: { css: rule.selector.trim(), value: '@href' },
-                    method: rule.method,
+                    method: normalizeLinkMethod(rule.method),
                     filters: (rule.filters || []).slice(),
                     attr: linkAttr,
                 };
@@ -1762,7 +2146,8 @@
         }
         if (els.incMode.value !== 'none') {
             const inc = { mode: els.incMode.value };
-            if (els.incField.value.trim()) inc.field = els.incField.value.trim();
+            // field 仅 list_watermark 模式有效（后端其余 mode 会静默丢弃），非该模式不提交
+            if (els.incMode.value === 'list_watermark' && els.incField.value.trim()) inc.field = els.incField.value.trim();
             recipe.incremental = inc;
         }
 
@@ -1816,6 +2201,24 @@
             mark('fields', '至少需要 1 个字段映射。', els.btnAddField);
         } else if (fields.some((f) => !f.name || !f.selector)) {
             mark('fields', '每个字段的名称与选择器均需填写。', els.fields.querySelector('.nws-sb-frow'));
+        } else {
+            // 字段名冲突校验：后端保留键 'link'、重名（attr 同名静默覆盖）、与 tags 字段映射重名
+            const seen = Object.create(null);
+            let dupName = '';
+            let reserved = '';
+            fields.forEach((f) => {
+                if (f.name === 'link' && !reserved) reserved = f.name;
+                if (!seen[f.name]) seen[f.name] = 1;
+                else if (!dupName) dupName = f.name;
+            });
+            const tagName = state.tagField && state.tagField.name ? String(state.tagField.name).trim() : '';
+            if (reserved) {
+                mark('fields', '字段名「link」为后端保留键，请改用其他名称。', els.fields.querySelector('.nws-sb-frow'));
+            } else if (dupName) {
+                mark('fields', '字段名「' + dupName + '」重复，同名会互相覆盖，请改名。', els.fields.querySelector('.nws-sb-frow'));
+            } else if (tagName && seen[tagName]) {
+                mark('fields', 'tags 字段名「' + tagName + '」与字段映射重名，会互相覆盖，请改名。', els.tagFieldName);
+            }
         }
 
         if (state.preview.count <= 0) {
@@ -1863,6 +2266,9 @@
     }
 
     async function doImport() {
+        // 旧草稿/手动输入的 link 字段先迁移为链接规则（后端 attr.link 会被跳过），
+        // 避免 validate 保留键校验拦截；迁移无变更时为空操作
+        migrateLinkFieldToRule();
         const check = validate();
         if (!check.ok) {
             const first = check.errors.find(Boolean);
@@ -1875,7 +2281,9 @@
         }
 
         const payload = buildPayload();
-        const baseUrl = els.baseUrl.value.trim() || DEFAULT_BASE_URL;
+        // 服务地址从 chrome.storage.local 读取（由扩展选项页维护），归一化方式与 background.js 一致
+        const stored = await chrome.storage.local.get(['hermesBaseUrl']);
+        const baseUrl = String(stored.hermesBaseUrl || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().replace(/\/+$/, '') || DEFAULT_BASE_URL;
         let origin;
         try {
             origin = new URL(baseUrl).origin;
@@ -1913,20 +2321,84 @@
         }
     }
 
+    function bodyText(body) {
+        if (typeof body === 'string') {
+            return body.trim().slice(0, 300);
+        }
+        if (body && typeof body === 'object') {
+            const candidates = [body.error, body.message, body.detail];
+            for (let i = 0; i < candidates.length; i += 1) {
+                const c = candidates[i];
+                if (typeof c === 'string' && c.trim()) return c.trim().slice(0, 300);
+            }
+            try {
+                return JSON.stringify(body).slice(0, 300);
+            } catch (error) {
+                return '';
+            }
+        }
+        return '';
+    }
+
     function statusHint(status, body) {
         if (status === 400) {
             const fields = body && Array.isArray(body.fields) ? body.fields : [];
             if (fields.length) {
                 return '字段校验错误（400）：\n' + fields.map((f) => (f.name || '?') + '：' + (f.message || '')).join('\n');
             }
+            const text = bodyText(body);
+            if (text) {
+                return t('sb_import_400_text', '字段校验错误（400）。服务端返回：$1', [text]);
+            }
             return '字段校验错误（400）。';
         }
-        if (status === 401) return '未认证（401）：Token 缺失或不匹配，请检查服务端 HERMES_EXTENSION_TOKEN。';
+        if (status === 401) {
+            // 服务端对「env 未配置」与「token 不一致」返回完全相同的 401，
+            // 两种排查方向都列出来。
+            const text = bodyText(body);
+            if (text) {
+                return t('sb_import_401_text', '未认证（401）。服务端返回：$1。可能是服务端未配置 HERMES_EXTENSION_TOKEN（或未重启使其生效），或与已保存的 Token 不一致。', [text]);
+            }
+            return '未认证（401）。可能是服务端未配置 HERMES_EXTENSION_TOKEN（或未重启使其生效），或与已保存的 Token 不一致。';
+        }
         if (status === 403) return '无权限（403）：需要 admin 角色。';
-        if (status === 409) return '名称冲突（409）：已存在同名源，请改名或使用更新接口。';
+        if (status === 409) {
+            // 409 唯一来源是 sources.name 唯一键冲突，服务端 detail 携带提交的名称；
+            // 取值顺序须为 detail > error > message（与 bodyText 相反），避免取到 'conflict'。
+            let text = '';
+            if (typeof body === 'string') {
+                text = body.trim().slice(0, 300);
+            } else if (body && typeof body === 'object') {
+                const candidates = [body.detail, body.error, body.message];
+                for (let i = 0; i < candidates.length; i += 1) {
+                    const c = candidates[i];
+                    if (typeof c === 'string' && c.trim()) {
+                        text = c.trim().slice(0, 300);
+                        break;
+                    }
+                }
+            }
+            if (text) {
+                return t('sb_import_409_text', '名称冲突（409）：$1 —— 同名源已存在，改名后重新导入（同链接不同名可导入）。', [text]);
+            }
+            return '名称冲突（409）：已存在同名源，请改名或使用更新接口。';
+        }
         if (status === 500) return '服务端错误（500）。';
         if (status === 503) return '服务不可用（503）：注册表后端不可达。';
         return '请求失败（' + status + '）。';
+    }
+
+    function diagLine(res) {
+        const diag = res && res.diag;
+        if (!diag || typeof diag !== 'object') return '';
+        const url = typeof diag.url === 'string' ? diag.url : '';
+        if (diag.hasToken) {
+            if (typeof diag.authScheme === 'string' && diag.authScheme) {
+                return t('sb_import_diag_auth', '请求地址：$1 · Token 长度：$2 · 认证方式：$3', [url, String(diag.tokenLength), diag.authScheme]);
+            }
+            return t('sb_import_diag', '请求地址：$1 · Token 长度：$2', [url, String(diag.tokenLength)]);
+        }
+        return t('sb_import_diag_no_token', '请求地址：$1 · 未携带 Token', [url]);
     }
 
     function showImportResult(res, sentPayload) {
@@ -1954,6 +2426,7 @@
                 '<pre class="nws-sb-json" aria-label="本次提交的请求 JSON">' + esc(state.lastPayloadJson) + '</pre>';
             els.resultContinue.hidden = false;
             els.resultCopy.hidden = false;
+            els.resultBack.hidden = false;
 
             // 仅真实导入成功后写本地记录
             recordLocalImport(body);
@@ -1963,9 +2436,13 @@
             els.resultHead.innerHTML =
                 '<span class="nws-sb-result-status" data-state="err">' + esc(res && res.status ? String(res.status) : 'ERR') + '</span>' +
                 '<h2 class="nws-sb-result-title">导入失败</h2>';
-            els.resultBody.innerHTML = '<p class="nws-sb-warn">' + esc(message) + '</p>';
+            const diagText = diagLine(res);
+            els.resultBody.innerHTML =
+                '<p class="nws-sb-warn">' + esc(message) + '</p>' +
+                (diagText ? '<p class="nws-sb-warn">' + esc(diagText) + '</p>' : '');
             els.resultContinue.hidden = true;
             els.resultCopy.hidden = true;
+            els.resultBack.hidden = false;
         }
     }
 
@@ -2109,6 +2586,11 @@
             }
         });
         els.fields.addEventListener('input', (e) => {
+            if (e.target.matches('[data-role="name"]')) {
+                // 同步所在行 data-name（删除按钮按 dataset.name 过滤，改名后不同步会删错行）
+                const row = e.target.closest('.nws-sb-frow');
+                if (row) row.dataset.name = e.target.value.trim();
+            }
             if (e.target.matches('[data-role="name"], [data-role="selector"]')) { schedulePreview(); scheduleRequestPreview(); }
         });
         els.fields.addEventListener('change', (e) => {
@@ -2187,7 +2669,7 @@
             }
             if (e.target.closest('[data-role="opensample"]')) {
                 // 打开该规则样例子页：新 tab 即子页，active 切到该规则并进入子页模式
-                if (!rule.sampleHref) { showToast('尚无样例 href，请先点选链接。', 'warn'); return; }
+                if (!rule.sampleHref) { showToast(t('sb_sample_open_empty', '尚无样例 href，请先点选链接。'), 'warn'); return; }
                 state.activeLinkIndex = idx;
                 chrome.tabs.create({ url: rule.sampleHref }, (tab) => {
                     state.listTabId = state.tab ? state.tab.id : null;
@@ -2246,9 +2728,31 @@
         els.links.addEventListener('input', scheduleDetailPreview);
         els.links.addEventListener('change', scheduleDetailPreview);
 
-        // 刷新子页预览按钮：立即重发（先清掉待触发的 debounce，避免重复 testCrawl）
+        // 「从已抓取列表选择」下拉：change → applySampleHref（统一写入口）。
+        // 该下拉在 els.links 内，上面的通用 change 监听也会触发一次 debounce 的子页预览重抓（期望行为：新 sampleHref 刷新子页预览）。
+        els.links.addEventListener('change', (e) => {
+            const pick = e.target.closest('[data-role="samplepick"]');
+            if (!pick) return;
+            const card = pick.closest('.nws-sb-lrow');
+            if (!card) return;
+            const idx = Number(card.dataset.ruleIdx);
+            const ok = applySampleHref(pick.value, { ruleIndex: idx });
+            if (!ok) refreshSamplePick(state.linkRules[idx]);
+        });
+
+        // 真实预览表：link 单元格按钮事件委托（一次绑定），点击 → applySampleHref
+        els.previewTable.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-link]');
+            if (!btn) return;
+            if (!applySampleHref(btn.dataset.link)) sampleHrefNoRuleToast();
+        });
+
+        // 刷新子页预览按钮：立即重发（先清掉待触发的 debounce，避免重复 testCrawl）。
+        // ensureOriginsPermission 在此点击手势的最前面（任何 await 之前）发起；
+        // 权限结果不阻断刷新，拒绝时由抓取结果回报 need_permission。
         if (els.btnDetailPreview) {
-            els.btnDetailPreview.addEventListener('click', () => {
+            els.btnDetailPreview.addEventListener('click', async () => {
+                await ensureOriginsPermission(pendingChildOrigins());
                 clearTimeout(debounceTimers['detailPreview']);
                 runDetailPreview();
             });
@@ -2318,25 +2822,25 @@
             copyText(text);
         });
 
-        // 连接
-        els.btnSaveConn.addEventListener('click', () => {
-            chrome.storage.local.set({
-                hermesBaseUrl: els.baseUrl.value.trim() || DEFAULT_BASE_URL,
-                hermesToken: els.token.value,
-            }, () => showToast('连接信息已保存。', 'ok'));
-        });
         els.btnImport.addEventListener('click', doImport);
 
         // 结果面板
         els.resultContinue.addEventListener('click', () => {
             els.result.hidden = true;
             els.scroll.hidden = false;
-            state.preview = { count: 0, records: [], error: '' };
+            state.preview = { count: 0, records: [], error: '', domCount: null, suggest: null };
             renderPreview();
         });
         els.resultCopy.addEventListener('click', () => {
             if (!state.lastPayloadJson) return;
             copyText(state.lastPayloadJson);
+        });
+        els.resultBack.addEventListener('click', () => {
+            els.result.hidden = true;
+            els.scroll.hidden = false;
+            els.scroll.scrollTop = 0;
+            // 焦点回到「保存并导入」按钮，保留已填表单内容，不重置 state
+            if (els.btnImport && typeof els.btnImport.focus === 'function') els.btnImport.focus();
         });
 
         // 点选结果（content → 侧边栏 runtime 消息）
@@ -2358,7 +2862,21 @@
 
     function refreshConditional() {
         els.dedupFieldsWrap.hidden = els.dedupStrategy.value !== 'fields';
+        syncIncFieldHint();
         scheduleRequestPreview();
+    }
+
+    // 水位字段仅 list_watermark 模式有效（后端其余 mode 静默丢弃 field）：
+    // 非该模式时禁用输入并提示，避免用户填写后被丢弃；复用 incremental_field 错误槽展示提示
+    function syncIncFieldHint() {
+        if (!els.incField) return;
+        const allowed = els.incMode && els.incMode.value === 'list_watermark';
+        els.incField.disabled = !allowed;
+        const errEl = document.querySelector('[data-sb-error="incremental_field"]');
+        if (errEl) {
+            errEl.textContent = allowed ? '' : '仅「list_watermark」模式使用水位字段；其他模式下该字段不会提交。';
+            errEl.hidden = !allowed;
+        }
     }
 
     function syncTriggerWarn() {
@@ -2417,6 +2935,7 @@
 
         els.previewCount = $('sbPreviewCount');
         els.previewError = $('sbPreviewError');
+        els.previewSuggest = $('sbPreviewSuggest');
         els.previewTableWrap = $('sbPreviewTableWrap');
         els.previewTable = $('sbPreviewTable');
         els.previewEmpty = $('sbPreviewEmpty');
@@ -2461,9 +2980,6 @@
         els.incMode = $('sbIncMode');
         els.incField = $('sbIncField');
 
-        els.baseUrl = $('sbBaseUrl');
-        els.token = $('sbToken');
-        els.btnSaveConn = $('sbBtnSaveConn');
         els.btnImport = $('sbBtnImport');
 
         els.result = $('sbResult');
@@ -2471,6 +2987,7 @@
         els.resultBody = $('sbResultBody');
         els.resultContinue = $('sbResultContinue');
         els.resultCopy = $('sbResultCopy');
+        els.resultBack = $('sbResultBack');
 
         els.localImports = $('sbLocalImports');
         els.localImportsList = $('sbLocalImportsList');
@@ -2519,12 +3036,6 @@
         renderRequestPreview();
         setRpOpen(state.rpOpen);
 
-        // 恢复已保存的连接信息
-        chrome.storage.local.get(['hermesBaseUrl', 'hermesToken'], (result) => {
-            els.baseUrl.value = result.hermesBaseUrl || DEFAULT_BASE_URL;
-            els.token.value = result.hermesToken || '';
-        });
-
         showView('summary');
 
         // 冷启动路径：popup/工具条通过 pending 标记请求「添加源」视图
@@ -2544,7 +3055,7 @@
 
     // ===== SourceBuilderBridge =====
     // 供 js/app/panel/source-ai.js 调用的最小表单 API。
-    // 只暴露此 window 属性，不新增裸全局；不读取 sbBaseUrl/sbToken/hermesToken。
+    // 只暴露此 window 属性，不新增裸全局；不读取连接信息（服务地址/Token 由扩展选项页维护）。
 
     // 读取当前表单 DOM 快照（纯对象）。元素缺失时回退空值，不抛错。
     function getDraft() {
@@ -2570,13 +3081,13 @@
         COMMON_FILTERS.forEach((f) => { if (state.commonFilters[f.key]) draft.filters.push(f.css); });
         state.filters.custom.forEach((c) => { if (c) draft.filters.push(c); });
         state.filters.pick.forEach((p) => { if (p) draft.filters.push(p); });
-        // 子页面抓取链接规则（AI 回填/快照恢复用；不读取 sbBaseUrl/sbToken/hermesToken）
+        // 子页面抓取链接规则（AI 回填/快照恢复用）
         draft.links = state.linkRules.map((r) => ({
             selector: r.selector,
             method: r.method,
             filters: Array.isArray(r.filters) ? r.filters.slice() : [],
             child_fields: (r.childFields || []).reduce((acc, f) => {
-                if (f && f.name) acc[f.name] = { css: f.selector || '', value: f.token || '@text' };
+                if (f && f.name) acc[f.name] = { css: f.selector || '', value: safeToken(f.token) };
                 return acc;
             }, {}),
         }));
@@ -2608,6 +3119,10 @@
                 els.itemSelector.value = v;
                 els.itemSelector.dispatchEvent(new Event('input', { bubbles: true }));
                 els.itemSelector.dispatchEvent(new Event('change', { bubbles: true }));
+                // AI 填充 item_selector 后启用一次性自动纠正：runPreview 成功分支若发现真实命中
+                // 不足（domCount < 2）且 content 给出可信建议，自动替换为建议选择器，无需用户点按钮。
+                // 只在真正写入时设置；用户手动输入不会设置该标记，标记最多纠正一次（attempts < 1）。
+                state.previewAutoFix = { pending: true, attempts: 0 };
                 applied.push('item_selector');
             } else {
                 skip('item_selector', 'empty value');
@@ -2621,7 +3136,8 @@
             Object.keys(src.fields).forEach((key) => {
                 const spec = src.fields[key] || {};
                 const css = String(spec.css == null ? '' : spec.css).trim();
-                const token = String(spec.value == null ? '' : spec.value); // value 原样写入（AI 侧已校验 token）
+                // token 经 JSON_TOKENS 校验（AI 侧已校验，此处兜底；非法值回退 '@text'）
+                const token = safeToken(spec.value);
                 const existing = state.fields.find((f) => f.name === key);
                 if (existing) {
                     existing.selector = css;
@@ -2641,7 +3157,7 @@
                 els.name.value = v;
                 applied.push('name');
             } else if (v) {
-                skip('name', 'name not empty');
+                skip('name', 'name already set');
             }
         }
 
@@ -2661,7 +3177,7 @@
 
         // depth：整数，clamp 0-2
         if (src.depth != null) {
-            if (!els.depth) { skip('depth', 'input missing'); }
+            if (!els.depth) { skip('depth', 'depth input missing'); }
             else {
                 let n = Number(src.depth);
                 if (!Number.isFinite(n)) { skip('depth', 'not a number'); }
@@ -2685,16 +3201,16 @@
                     skip('links.' + selector, 'selector already exists');
                     return;
                 }
-                const method = spec.method === 'browser' ? 'browser' : 'requests';
+                const method = normalizeLinkMethod(spec.method);
                 const rule = makeLinkRule(selector, aiSampleHref());
                 rule.method = method;
-                // child_fields：{name:{css,value}} → childFields[{name,selector,token,sample}]；空 css 过滤，token 原样
+                // child_fields：{name:{css,value}} → childFields[{name,selector,token,sample}]；空 css 过滤，token 经 JSON_TOKENS 校验回退
                 if (spec.child_fields && typeof spec.child_fields === 'object') {
                     Object.keys(spec.child_fields).forEach((name) => {
                         const cf = spec.child_fields[name] || {};
                         const css = String(cf.css == null ? '' : cf.css).trim();
                         if (!name || !css) return;
-                        rule.childFields.push({ name: String(name), selector: css, token: String(cf.value == null ? '@text' : cf.value), sample: '' });
+                        rule.childFields.push({ name: String(name), selector: css, token: safeToken(cf.value), sample: '' });
                     });
                 }
                 // filters：字符串数组，去重
@@ -2720,6 +3236,10 @@
                 scheduleRequestPreview();
             }
         }
+
+        // link 字段迁移：AI 若仍把链接放进 fields.link（后端保留键 attr.link 会被跳过），
+        // 转为 template.links 的链接规则条目（与上方 links 按 selector 去重，不重复添加）
+        migrateLinkFieldToRule();
 
         // filters：复用现有过滤规则 UI（预置 checkbox + 自定义）；只增不减。
         // 直接写 state.commonFilters / state.filters.custom 并勾选 checkbox，不派发 change（避免触发试抽预览）。
@@ -2773,12 +3293,12 @@
             state.itemSelector = els.itemSelector.value.trim();
         }
 
-        // 动态字段行：清空重建（用现有行创建函数 fieldRowHtml + renderFields）
+        // 动态字段行：清空重建（用现有行创建函数 fieldRowHtml + renderFields）；token 经 JSON_TOKENS 校验回退
         state.fields = Array.isArray(d.fields)
             ? d.fields.map((f) => ({
                 name: String((f && f.key) || ''),
                 selector: String((f && f.css) || ''),
-                token: String((f && f.value) || '@text'),
+                token: safeToken(f && f.value),
             }))
             : [];
         renderFields();
@@ -2813,7 +3333,8 @@
             ? d.links.map((raw) => {
                 const spec = (raw && typeof raw === 'object') ? raw : {};
                 const rule = makeLinkRule(String(spec.selector == null ? '' : spec.selector), '');
-                rule.method = spec.method === 'browser' ? 'browser' : 'requests';
+                // 旧快照 method 'browser' 归一为 'requests'；token 经 JSON_TOKENS 校验回退
+                rule.method = normalizeLinkMethod(spec.method);
                 if (Array.isArray(spec.filters)) {
                     spec.filters.forEach((f) => {
                         const css = String(f == null ? '' : f).trim();
@@ -2824,7 +3345,7 @@
                     Object.keys(spec.child_fields).forEach((name) => {
                         const cf = spec.child_fields[name] || {};
                         const css = String(cf.css == null ? '' : cf.css);
-                        rule.childFields.push({ name: String(name), selector: css, token: String(cf.value == null ? '@text' : cf.value), sample: '' });
+                        rule.childFields.push({ name: String(name), selector: css, token: safeToken(cf.value), sample: '' });
                     });
                 }
                 return rule;
@@ -2844,6 +3365,9 @@
             select.value = value != null ? value : '';
         });
         syncTriggerWarn();
+
+        // 旧快照可能含 link 字段行：恢复后同步迁移为链接规则（无 link 行时为空操作）
+        migrateLinkFieldToRule();
 
         // 通知规则/请求预览刷新（只刷新本地预览区，不发试抽请求；不校验、不提交）
         scheduleRequestPreview();
@@ -2885,6 +3409,10 @@
             links: links,
             depth: draft.depth,
             limit: (opts && opts.limit) || 3,
+            // 可选：调用方已渲染的列表记录（深拷贝后下发）。非空时 content 侧
+            // 直接用它做子页抓取源，不再重抓列表（runDetailPreview 单一数据源）；
+            // 缺省时 content 侧保持内部 runPreview 重抓（source-ai.js 测试抓取路径）。
+            records: Array.isArray(opts && opts.records) ? opts.records.map((r) => Object.assign({}, r)) : [],
         }).then((res) => {
             if (res && res.ok) return { ok: true, data: res.data };
             return { ok: false, error: (res && res.error) || 'testCrawl failed' };
@@ -2894,6 +3422,133 @@
         }));
     }
 
+    // ===== Agent 工具接入（source-agent-core 编排；source-ai.js 调用） =====
+
+    // 通用 agent 命令：走 sendToContent 发 {command, opts}（消息形状 {type:'nwsSourcePicker',command,opts}）。
+    // tabId 可选：缺省用当前绑定 tab（state.tab.id）。
+    function agentTool(command, opts, tabId) {
+        return sendToContent({ command: command, opts: opts || {} }, tabId);
+    }
+
+    function sleepMs(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    // URL 匹配：优先 SourceAgentCore.urlsMatch；缺失时用本地实现
+    //（忽略 http/https 协议、末尾斜杠、hash、host 大小写）。
+    function urlsMatchLocal(a, b) {
+        const na = normUrl(a);
+        const nb = normUrl(b);
+        if (!na || !nb) return false;
+        const strip = (u) => u.replace(/^https?:\/\//i, '').toLowerCase();
+        return strip(na) === strip(nb);
+    }
+
+    function urlsMatchAny(a, b) {
+        const core = window.SourceAgentCore;
+        if (core && typeof core.urlsMatch === 'function') {
+            return core.urlsMatch(a, b) === true;
+        }
+        return urlsMatchLocal(a, b);
+    }
+
+    // 确保存在一个可承载 agent 命令的标签页。
+    // entryUrl 为空：用当前激活 tab（state.tab 或 queryActiveTab）。
+    // entryUrl 非空：与当前激活 tab URL 匹配则复用；否则后台新建 tab，
+    // 轮询等待加载完成并 agentPing 成功（每 300ms，总超时 15s）。
+    // 失败/超时：关闭新建的 tab。
+    // 返回 Promise<{ok, tabId, url, temp, error?}>。
+    async function ensureSourceTab(entryUrl) {
+        const entry = String(entryUrl == null ? '' : entryUrl).trim();
+        const active = state.tab ? state.tab : await queryActiveTab();
+
+        if (!entry) {
+            if (!active || typeof active.id !== 'number') {
+                return { ok: false, error: { code: 'E_NO_TAB' } };
+            }
+            return { ok: true, tabId: active.id, url: active.url || '', temp: false };
+        }
+
+        if (active && typeof active.id === 'number' && active.url && urlsMatchAny(entry, active.url)) {
+            return { ok: true, tabId: active.id, url: active.url, temp: false };
+        }
+
+        let newTab = null;
+        try {
+            newTab = await new Promise((resolve) => {
+                chrome.tabs.create({ url: entry, active: false }, (tab) => {
+                    if (chrome.runtime.lastError) {
+                        resolve(null);
+                        return;
+                    }
+                    resolve(tab || null);
+                });
+            });
+        } catch (error) {
+            newTab = null;
+        }
+        if (!newTab || typeof newTab.id !== 'number') {
+            return { ok: false, error: { code: 'E_TAB_CREATE_FAILED' } };
+        }
+
+        const tabId = newTab.id;
+        const deadline = Date.now() + 15000;
+        for (;;) {
+            if (Date.now() > deadline) {
+                closeTab(tabId);
+                return { ok: false, error: { code: 'E_TAB_TIMEOUT' } };
+            }
+            await sleepMs(300);
+            // 标签页可能已被用户关闭
+            let tab = null;
+            try {
+                tab = await new Promise((resolve) => {
+                    chrome.tabs.get(tabId, (t) => {
+                        if (chrome.runtime.lastError) {
+                            resolve(null);
+                            return;
+                        }
+                        resolve(t || null);
+                    });
+                });
+            } catch (error) {
+                tab = null;
+            }
+            if (!tab) {
+                closeTab(tabId);
+                return { ok: false, error: { code: 'E_TAB_TIMEOUT' } };
+            }
+            if (tab.status !== 'complete') continue;
+            const ping = await agentTool('agentPing', {}, tabId);
+            if (ping && ping.ok === true) {
+                return { ok: true, tabId: tabId, url: ping.url || tab.url || entry, temp: true };
+            }
+        }
+    }
+
+    // 把已加载完成的标签页（如 ensureSourceTab 开的后台临时 tab）采纳为面板当前
+    // 标签页：更新 state.tab 并刷新页面卡。不激活 tab、不强制 analyze，只同步 UI
+    // 上下文，使后续预览/试爬（sendToContent 默认用 state.tab.id）作用于正确页面。
+    function adoptSourceTab(tabId, url) {
+        if (typeof tabId !== 'number') return false;
+        state.tab = { id: tabId, url: String(url || '') || (state.tab && state.tab.url) || '', title: (state.tab && state.tab.title) || '' };
+        if (els.pageCard && !state.restricted) renderPageCard();
+        return true;
+    }
+
+    // 关闭标签页（容错：tab 可能已关闭；吞掉 lastError）
+    function closeTab(tabId) {
+        if (typeof tabId !== 'number') return;
+        try {
+            chrome.tabs.remove(tabId, () => {
+                // 吞掉 lastError（tab 可能已关闭）
+                void (chrome.runtime.lastError && chrome.runtime.lastError.message);
+            });
+        } catch (error) {
+            // chrome.tabs.remove 不可用时静默
+        }
+    }
+
     window.SourceBuilderBridge = {
         getDraft: getDraft,
         applyAiSuggestions: applyAiSuggestions,
@@ -2901,5 +3556,14 @@
         restore: restore,
         collectAiContext: collectAiContext,
         testCrawl: testCrawl,
+        // 跨源子页代理抓取的权限前置：必须在调用方点击手势的最前面调用
+        // （source-ai.js 测试抓取按钮）。拒绝时不阻断，由抓取结果回报 need_permission。
+        ensureOriginsPermission: ensureOriginsPermission,
+        pendingChildOrigins: pendingChildOrigins,
+        // Agent 编排接入（source-agent-core deps 映射用）
+        agentTool: agentTool,
+        ensureSourceTab: ensureSourceTab,
+        adoptSourceTab: adoptSourceTab,
+        closeTab: closeTab,
     };
 })();

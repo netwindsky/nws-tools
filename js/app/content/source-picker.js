@@ -8,6 +8,8 @@
  * 消息契约（chrome.tabs.sendMessage）：
  *   { type: 'nwsSourcePicker', command, ... }
  *     command: 'analyze' | 'start' | 'stop' | 'preview' | 'getPage' | 'aiContext' | 'testCrawl'
+ *              | 'agentPing' | 'agentDiscover' | 'agentValidateList' | 'agentFetchDetails'
+ *              | 'agentValidateDetails' | 'agentDispose'
  *   点选结果回传：
  *     chrome.runtime.sendMessage({ type: 'nwsSourcePickResult', mode, fieldKey, pageUrl, payload })
  *
@@ -62,11 +64,106 @@
         }
     }
 
+    // ===== 子页抓取工具（同源快路径 + 跨源走 background 代理）=====
+    // 代理契约：{ action: 'fetchPageHtml', payload: { url, timeoutMs } }
+    //   成功 { ok: true, status, finalUrl, html }；
+    //   失败 { ok: false, error: { code: E_CONFIG|E_PERMISSION|E_TIMEOUT|E_NETWORK|E_HTTP|E_EMPTY, message } }。
+    // finalUrl 为重定向后的最终 URL，必须作为相对链接绝对化的 base。
+    // content script 无 chrome.permissions，权限由扩展页（panel）在用户手势内申请。
+    function fetchHtmlViaProxy(url) {
+        return new Promise((resolve) => {
+            try {
+                chrome.runtime.sendMessage(
+                    { action: 'fetchPageHtml', payload: { url: url, timeoutMs: 8000 } },
+                    (response) => {
+                        if (chrome.runtime.lastError) {
+                            resolve({ ok: false, error: { code: 'E_NETWORK', message: chrome.runtime.lastError.message } });
+                            return;
+                        }
+                        if (!response || typeof response !== 'object') {
+                            resolve({ ok: false, error: { code: 'E_NETWORK', message: '代理无响应' } });
+                            return;
+                        }
+                        resolve(response);
+                    }
+                );
+            } catch (error) {
+                resolve({ ok: false, error: { code: 'E_NETWORK', message: String((error && error.message) || error) } });
+            }
+        });
+    }
+
+    /**
+     * 抓取子页 HTML：同源用页面 fetch（credentials same-origin，快路径）；
+     * 同源 fetch 抛错（如页面 CSP）或链接跨源时回退 background 代理。
+     * @param {string} link 绝对 URL
+     * @returns {Promise<{ok:true,html:string,base:string} | {ok:false,error:string}>}
+     */
+    async function fetchChildHtml(link) {
+        let parsed;
+        try {
+            parsed = new URL(link);
+        } catch (error) {
+            return { ok: false, error: 'bad_url' };
+        }
+        if (parsed.origin === location.origin) {
+            try {
+                const response = await fetch(link, { credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
+                if (!response.ok) return { ok: false, error: `http_${response.status}` };
+                const html = await response.text();
+                return { ok: true, html: html, base: link };
+            } catch (error) {
+                // 同源也可能被页面 CSP/网络策略拦截：回退代理再试一次
+            }
+        }
+        const res = await fetchHtmlViaProxy(link);
+        if (res && res.ok && typeof res.html === 'string') {
+            return { ok: true, html: res.html, base: res.finalUrl || link };
+        }
+        return { ok: false, error: (res && res.error && res.error.code) || 'E_NETWORK' };
+    }
+
+    /**
+     * 按 child_fields 配置从子页文档抽值。抽出的相对链接以 pageUrl 绝对化。
+     * 供 runTestCrawl 的同源路径与代理路径共用，避免两份实现漂移。
+     * @param {Document} doc DOMParser 解析出的子页文档
+     * @param {Object} childFields { key: { css, value } }
+     * @param {string} pageUrl 相对链接绝对化的 base
+     */
+    function extractChildFields(doc, childFields, pageUrl) {
+        const detail = {};
+        for (const [key, spec] of Object.entries(childFields || {})) {
+            if (!spec || typeof spec !== 'object') continue;
+            const { css, value } = spec;
+            if (!css || typeof css !== 'string') continue;
+            try {
+                const el = doc.querySelector(css);
+                if (!el) {
+                    detail[key] = '';
+                    continue;
+                }
+                if (typeof value === 'string' && value.toLowerCase() === '@href') {
+                    detail[key] = truncate(toAbsoluteUrl(el.getAttribute('href') || '', pageUrl));
+                } else {
+                    detail[key] = extractToken(el, value);
+                }
+            } catch (error) {
+                detail[key] = '';
+            }
+        }
+        return detail;
+    }
+
     function isStableClass(cls) {
-        // 含数字的类名（如 col-3、item2）与常见随机串视为不稳定
         if (!cls) return false;
-        if (/\d/.test(cls)) return false;
-        if (/[a-z0-9]{6,}/i.test(cls) && /[0-9]/.test(cls)) return false;
+        // 纯数字/数字主导的类名（如 12、a1b2、col-3）视为不稳定
+        const digits = (cls.match(/\d/g) || []).length;
+        if (digits === 0) return /^[a-zA-Z][\w-]*$/.test(cls);
+        if (digits / cls.length > 0.2) return false;
+        // 含数字但非主导：允许 camelCase 稳定 class（如 news-stream-newsStream-news-item-has-image），
+        // 排除：数字后紧跟大小写混排随机段（hash/token 风格）、长数字串（≥5）、css 工具前缀
+        if (/\d[A-Za-z]/.test(cls) && /[a-z][A-Z]/.test(cls)) return false;
+        if (/\d{5,}/.test(cls)) return false;
         if (/^(css|jsx|s?css|styled)[-_.]/i.test(cls)) return false;
         return /^[a-zA-Z][\w-]*$/.test(cls);
     }
@@ -74,6 +171,11 @@
     function stableClassesOf(el) {
         const raw = typeof el.className === 'string' ? el.className : '';
         return raw.split(/\s+/).filter((cls) => cls && isStableClass(cls));
+    }
+
+    function rawClassTokensOf(el) {
+        const raw = typeof el.className === 'string' ? el.className : '';
+        return raw.split(/\s+/).filter(Boolean);
     }
 
     function elementSignature(el) {
@@ -89,6 +191,23 @@
         } catch (error) {
             return [];
         }
+    }
+
+    /**
+     * 带 try/catch 的命中数实测：非法选择器返回 -1（调用方据此跳过该候选）。
+     * 命中结果缓存在 Map，同一选择器只计算一次。
+     */
+    function countSelector(selector, cache) {
+        if (!selector || typeof selector !== 'string') return -1;
+        if (cache && cache.has(selector)) return cache.get(selector);
+        let count = -1;
+        try {
+            count = document.querySelectorAll(selector).length;
+        } catch (error) {
+            count = -1;
+        }
+        if (cache) cache.set(selector, count);
+        return count;
     }
 
     // ===== 选择器生成 =====
@@ -136,8 +255,11 @@
     }
 
     /**
-     * 全局 itemSelector：保证 document.querySelectorAll(itemSelector) 命中所有项。
-     * 优先 class 组合，其次 id，最后完整路径。
+     * 全局 itemSelector：优先 class 组合，其次 id，最后完整路径。
+     * 返回值一律为字符串选择器或空串 ''：步骤 4/5 仅在命中 ≥2 时返回，
+     * 命中 <2（含 1）返回 ''（宁可少给候选也不给命中 1 的错候选）。
+     * 调用方需要命中数时自行用 countSelector() 计算。
+     * @returns {string}
      */
     function buildItemSelector(el) {
         if (!el) return '';
@@ -180,14 +302,17 @@
             }
         }
 
-        // 4) 完整路径兜底
+        // 4) 完整路径兜底：命中 ≥2 才返回；命中 <2（含 1）返回 ''
+        //    （宁可少给候选也不给命中 1 的错候选，调用方不区分原因）
         const path = cssPath(el);
         if (path) {
             const hits = safeQueryAll(path, document);
-            if (hits.length >= 1) return path;
+            if (hits.length >= 2) {
+                return path;
+            }
         }
 
-        // 5) 最后回退：tag + nth-of-type 相对父级
+        // 5) 最后回退：tag + nth-of-type 相对父级；全局命中 ≥2 才返回，否则 ''
         if (parent) {
             const tag = el.tagName.toLowerCase();
             const sameTag = Array.from(parent.children).filter((s) => s.tagName === tag);
@@ -195,7 +320,7 @@
             const selector = tag + `:nth-of-type(${index})`;
             if (safeQueryAll(selector, parent).length > 0) {
                 const globalHits = safeQueryAll(selector, document);
-                if (globalHits.includes(el)) return selector;
+                if (globalHits.length >= 2 && globalHits.includes(el)) return selector;
             }
         }
         return '';
@@ -475,10 +600,78 @@
         return score;
     }
 
+    function resolveItemSelector(items, listSelector, selectorCache) {
+        if (!Array.isArray(items) || items.length === 0) return '';
+        const cache = selectorCache instanceof Map ? selectorCache : new Map();
+        const first = items[0];
+        const tag = first.tagName.toLowerCase();
+
+        // 校验：全局命中 ≥2、包含组内至少一个 item、命中数不超过组大小的 5 倍
+        // （超出视为选择器过宽，命中了列表之外的元素）。非法选择器命中数 -1，自然跳过。
+        const check = (selector) => {
+            if (!selector || typeof selector !== 'string') return false;
+            const hits = countSelector(selector, cache);
+            if (hits < 2) return false;
+            if (hits > items.length * 5) return false;
+            try {
+                if (!document.querySelector(selector)) return false;
+            } catch (error) {
+                return false;
+            }
+            return true;
+        };
+
+        // 1) buildItemSelector 原结果（纯字符串；命中 <2 时它已返回 ''，check 的
+        //    ≥2 校验再兜一道，双保险）
+        const built = buildItemSelector(first);
+        if (check(built)) return built;
+
+        if (!listSelector || typeof listSelector !== 'string') return '';
+
+        // 2) listSelector > tag（容器限定直接子项）
+        const loose = listSelector + ' > ' + tag;
+        if (check(loose)) return loose;
+
+        // 3) listSelector > tag + 组内出现频率最高（≥2 次）的稳定 class
+        const freq = new Map();
+        for (const item of items) {
+            for (const cls of stableClassesOf(item)) {
+                freq.set(cls, (freq.get(cls) || 0) + 1);
+            }
+        }
+        const stableTop = Array.from(freq.entries())
+            .filter((entry) => entry[1] >= 2)
+            .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+        if (stableTop) {
+            const sel = `${listSelector} > ${tag}.${escapeCssIdentifier(stableTop[0])}`;
+            if (check(sel)) return sel;
+        }
+
+        // 4) 组内共同 tagName + 共同 class 组合（class 交集，含不稳定 class；
+        //    按组合大小从大到小尝试，取第一个命中 ≥2 的）
+        if (items.every((item) => item.tagName === first.tagName)) {
+            const setOf = (el) => new Set(rawClassTokensOf(el));
+            const intersection = items.reduce((acc, item) => {
+                const s = setOf(item);
+                return new Set(Array.from(acc).filter((cls) => s.has(cls)));
+            }, setOf(first));
+            const combos = Array.from(intersection).sort((a, b) => b.length - a.length || a.localeCompare(b));
+            for (let size = combos.length; size >= 1; size -= 1) {
+                const sel = tag + combos.slice(0, size).map(escapeCssIdentifier).map((cls) => '.' + cls).join('');
+                if (check(sel)) return sel;
+            }
+        }
+
+        return '';
+    }
+
     function dedupeCandidates(candidates) {
         const byItemSelector = new Map();
+        const selectorCache = new Map();
         for (const candidate of candidates) {
-            const itemSelector = buildItemSelector(candidate.items[0]);
+            // 候选组内实测推导 itemSelector（命中 ≥2 校验，见 resolveItemSelector）；
+            // 推导失败说明该组无可用列表项选择器，直接丢弃，不进候选列表
+            const itemSelector = resolveItemSelector(candidate.items, cssPath(candidate.container), selectorCache);
             if (!itemSelector) continue;
             const existing = byItemSelector.get(itemSelector);
             if (!existing || candidate.score > existing.score) {
@@ -574,10 +767,20 @@
     }
 
     function buildCandidateResult(candidate) {
-        const { container, items, itemSelector } = candidate;
+        const { container, items, itemSelector: passedSelector } = candidate;
         const listSelector = cssPath(container) || buildItemSelector(container);
         const samples = items.slice(0, MAX_SAMPLES).map((item) => buildSample(item));
         const fields = suggestFields(items[0]);
+
+        // itemSelector 必须实测命中 ≥2 的列表项选择器：dedupeCandidates 已推导并
+        // 挂在 candidate.itemSelector 上；此处只做最终校验（命中数缓存，单次计算），
+        // 校验失败则 itemSelector 置空 —— 调用侧（buildAiContext/runPreview/analyze）
+        // 不得再用 listSelector 兜底为列表项选择器。
+        let resolved = '';
+        if (typeof passedSelector === 'string' && passedSelector) {
+            const hits = countSelector(passedSelector);
+            if (hits >= 2 && hits <= items.length * 5) resolved = passedSelector;
+        }
 
         // 收集该列表内的标签
         const tagMap = new Map();
@@ -588,9 +791,9 @@
         }
 
         return {
-            id: `cand_${Math.abs(hashString(itemSelector))}`,
+            id: `cand_${Math.abs(hashString(resolved))}`,
             listSelector,
-            itemSelector,
+            itemSelector: resolved,
             count: items.length,
             score: Math.round(candidate.score * 10) / 10,
             sample: samples[0] || null,
@@ -840,10 +1043,36 @@
             records.push(record);
         }
 
+        const domCount = items.length;
+
+        // suggest 仅为调用方提示，绝不自动修改选择器：当前 selector 命中 <2 时，
+        // 尝试给出命中更多的候选选择器。analyzeCandidates 较重，只在此分支调用；
+        // 计算失败返回 null，不影响预览正常返回。itemSelector 为空（无命中 ≥2
+        // 的列表项选择器）的候选直接跳过，不回退 listSelector。
+        let suggest = null;
+        if (domCount < 2) {
+            try {
+                let best = null;
+                for (const candidate of analyzeCandidates()) {
+                    const candResult = buildCandidateResult(candidate);
+                    if (!candResult.itemSelector || candResult.count < 2) continue;
+                    // 严格大于：并列时保留原顺序靠前的一项
+                    if (!best || candResult.count > best.count) best = candResult;
+                }
+                if (best) {
+                    suggest = { selector: best.itemSelector, count: best.count };
+                }
+            } catch (error) {
+                suggest = null;
+            }
+        }
+
         return {
             ok: true,
             count: records.length,
             itemCount,
+            domCount,
+            suggest,
             records,
             filters: Array.from(filterStats.values())
         };
@@ -1551,7 +1780,7 @@
         // 多命中/少命中时回退候选组内 nth 路径（父容器限定），保证全局可用。
         const itemSelector = resolveListSelector(candidate);
         const listSelector = cssPath(candidate.parent);
-        if (!itemSelector || !listSelector) {
+        if (!itemSelector || typeof itemSelector !== 'string' || !listSelector) {
             setBannerError('无法生成可用选择器');
             return;
         }
@@ -1771,8 +2000,9 @@
     /**
      * 采集当前页面结构供 AI 生成抓取规则：复用 analyzeCandidates 的候选
      * 检测与 buildCandidateResult 的 selector 产出，不另写启发式。
-     * opts.currentItemSelector（侧边栏表单当前值）合法且命中 ≥1 时，
-     * 构造候选置于列表首位并与 analyze 候选按 selector 去重。
+     * opts.currentItemSelector（侧边栏表单当前值）命中 ≥2 时构造候选置于
+     * 列表首位；analyze 候选只收 itemSelector 实测命中 ≥2 的（单命中/无命中
+     * 的候选对列表抽取无意义，直接丢弃，不回退 listSelector）。
      * detail 采样尽力而为：同源 fetch 首选候选首个链接，只返回选择器与文本长度。
      * @param {Object} [opts] { sendSamples?, maxCandidates?, currentItemSelector? }
      * @returns {Promise<{ok:true,data:{url,title,candidates,detail?}} | {ok:false,error}>}
@@ -1785,7 +2015,12 @@
         const sendSamples = options.sendSamples === true;
 
         const analyzed = analyzeCandidates().slice(0, maxCandidates);
+        const selectorCache = new Map();
 
+        // 只收命中 ≥2 的候选（单命中多为带 :nth-of-type 的全局唯一路径，
+        // 对列表抽取无意义）。selector 一律取 buildCandidateResult 的 itemSelector
+        // （已实测命中 ≥2 的列表项选择器），count 与该选择器命中数同源；
+        // 不再回退 listSelector（容器选择器命中数恒为 1，会误导 AI 照抄）。
         const dataCandidates = [];
         const seenSelectors = new Set();
 
@@ -1794,44 +2029,48 @@
             ? options.currentItemSelector.trim()
             : '';
         if (currentItemSelector) {
-            let matches = [];
-            try {
-                matches = Array.from(document.querySelectorAll(currentItemSelector));
-            } catch (error) {
-                matches = [];
-            }
-            if (matches.length >= 1 && !seenSelectors.has(currentItemSelector)) {
+            const currentHits = countSelector(currentItemSelector, selectorCache);
+            if (currentHits >= 2 && !seenSelectors.has(currentItemSelector)) {
                 seenSelectors.add(currentItemSelector);
-                dataCandidates.push({
-                    selector: currentItemSelector,
-                    count: matches.length,
-                    sample: sampleDescendants(matches[0], sendSamples),
-                    fields: suggestFields(matches[0])
-                });
+                let first = null;
+                try {
+                    first = document.querySelector(currentItemSelector);
+                } catch (error) {
+                    first = null;
+                }
+                if (first) {
+                    dataCandidates.push({
+                        selector: currentItemSelector,
+                        count: currentHits,
+                        sample: sampleDescendants(first, sendSamples),
+                        fields: suggestFields(first)
+                    });
+                }
             }
         }
 
         for (const candidate of analyzed) {
             const result = buildCandidateResult(candidate);
-            // 优先 itemSelector（重复列表项，如 .news-list li）；
-            // listSelector 是列表容器（.news-list），仅在 itemSelector 缺失时兜底。
-            const selector = result.itemSelector || result.listSelector || '';
-            if (!selector) continue;
-            if (seenSelectors.has(selector)) continue;
-            seenSelectors.add(selector);
+            // itemSelector 为空 = 无命中 ≥2 的列表项选择器：该候选不进入候选列表
+            if (!result.itemSelector) continue;
+            if (seenSelectors.has(result.itemSelector)) continue;
 
-            let matches = [];
+            const hits = countSelector(result.itemSelector, selectorCache);
+            if (hits < 2) continue; // 非法选择器命中数 -1，同样跳过
+            seenSelectors.add(result.itemSelector);
+
+            let first = null;
             try {
-                matches = Array.from(document.querySelectorAll(selector));
+                first = document.querySelector(result.itemSelector);
             } catch (error) {
-                continue; // 非法选择器跳过，不影响其余候选
+                continue;
             }
-            if (matches.length === 0) continue;
+            if (!first) continue;
 
             dataCandidates.push({
-                selector,
-                count: matches.length,
-                sample: sampleDescendants(matches[0], sendSamples),
+                selector: result.itemSelector,
+                count: hits,
+                sample: sampleDescendants(first, sendSamples),
                 // 分析器已有的字段建议（相对 item 的 selector），AI 可直接复用；
                 // suggestFields 仅写入非空 selector，无需再过滤空串。
                 fields: result.fields || {}
@@ -1974,30 +2213,10 @@
         }
         if (!link) return undefined;
 
-        let parsed;
-        try {
-            parsed = new URL(link);
-        } catch (error) {
-            return undefined;
-        }
-        if (parsed.origin !== location.origin) return undefined;
-
-        let response;
-        try {
-            response = await fetch(link, { credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
-        } catch (error) {
-            return undefined;
-        }
-        if (!response.ok) return undefined;
-
-        let html;
-        try {
-            html = await response.text();
-        } catch (error) {
-            return undefined;
-        }
-
-        const doc = new DOMParser().parseFromString(html, 'text/html');
+        // 跨源子页也抓（经 background 代理）：同源走页面 fetch，失败回退代理
+        const fetched = await fetchChildHtml(link);
+        if (!fetched.ok) return undefined;
+        const doc = new DOMParser().parseFromString(fetched.html, 'text/html');
         const { fields: detailFields, contentEl, sourceEl } = inferDetailFields(doc);
         const sample = {
             title_len: 0,
@@ -2032,12 +2251,19 @@
     // ===== 子页试爬（testCrawl） =====
 
     /**
-     * 真实试爬：先用 runPreview 取列表记录（≤5 条，再取前 limit||3 条），
+     * 真实试爬：优先用调用方下发的 records（面板已渲染的列表记录，深拷贝浅结构）；
+     * records 为空时回退 runPreview 重抓列表（≤5 条）。再取前 limit||3 条，
      * 每条找链接（record.link 优先，否则套 links[0].selector），depth>0 且
-     * 非 browser 时仅同源 fetch（AbortSignal.timeout 8000）+ DOMParser，
-     * 按 links[0].child_fields 用 extractToken 抽值（@href 按 doc.baseURI 绝对化）。
-     * 单条失败只写 error 字段，不中断其它条。
-     * @param {{itemSelector:string,attr:Object,filters?:string[],links?:Array,depth?:number,limit?:number}} request
+     * method 为 'browser'（旧浏览器抓取方式，测试抓取不支持）时跳过子页抓取：
+     * 同源 fetch（AbortSignal.timeout 8000）失败回退
+     * background 代理，跨源直接走代理；DOMParser 解析后按 links[0].child_fields
+     * 用 extractToken 抽值（@href 按重定向后的 finalUrl 绝对化）。
+     * requests/playwright 均按同源/代理抓取处理（playwright 不再被当作不支持跳过）。
+     * 单条失败只写 error 字段，不中断其它条；每条记录（含无链接空壳与失败项）
+     * 都产出对应 entry，不做静默过滤。
+     * error 取值：http_<status> | bad_url | E_CONFIG | E_PERMISSION | E_TIMEOUT |
+     *            E_NETWORK | E_HTTP | E_EMPTY（后两者经代理返回）
+     * @param {{itemSelector:string,attr:Object,filters?:string[],links?:Array,depth?:number,limit?:number,records?:Array}} request
      * @returns {Promise<{ok:true,data:{records:Array}} | {ok:false,error:{code:string}}>}
      */
     async function runTestCrawl(request) {
@@ -2047,13 +2273,21 @@
             return { ok: false, error: { code: 'E_TEST_CONFIG' } };
         }
 
-        const preview = runPreview({ itemSelector, attr: req.attr, filters: req.filters });
-        if (!preview || !preview.ok) {
-            return { ok: false, error: { code: 'E_TEST_CONFIG' } };
-        }
-
         const limit = Number.isFinite(req.limit) && req.limit > 0 ? Math.floor(req.limit) : 3;
-        const records = preview.records.slice(0, Math.min(limit, MAX_PREVIEW_RECORDS));
+
+        // 单一数据源分支：调用方下发非空 records（面板已渲染列表）时直接使用，
+        // 不再重抓列表；为空时保持旧行为（内部 runPreview 重抓，兼容 source-ai.js）。
+        let sourceRecords;
+        if (Array.isArray(req.records) && req.records.length > 0) {
+            sourceRecords = req.records;
+        } else {
+            const preview = runPreview({ itemSelector, attr: req.attr, filters: req.filters });
+            if (!preview || !preview.ok) {
+                return { ok: false, error: { code: 'E_TEST_CONFIG' } };
+            }
+            sourceRecords = preview.records;
+        }
+        const records = sourceRecords.slice(0, Math.min(limit, MAX_PREVIEW_RECORDS));
         const depth = Number.isFinite(req.depth) ? Math.floor(req.depth) : 0;
         const links = Array.isArray(req.links) ? req.links : [];
         const linkSpec = links.length > 0 && links[0] && typeof links[0] === 'object' ? links[0] : null;
@@ -2063,14 +2297,16 @@
             const record = records[index];
             const entry = { link: '', list: record, detail: null };
 
-            // 找链接：record.link 优先，否则当前 item DOM 上套 links[0].selector
+            // 找链接：record.link 优先，否则当前 item DOM 上套 links[0].selector。
+            // 复用下发 records 时按下标在当前 DOM 定位列表项；下标越界（页面状态
+            // 变化）则退化为空链接，由下方分支产出空壳/失败条目，不丢记录。
             let link = '';
             if (record && typeof record.link === 'string' && record.link.trim()) {
                 link = toAbsoluteUrl(record.link.trim());
             } else if (linkSpec && typeof linkSpec.selector === 'string') {
                 try {
                     const items = Array.from(document.querySelectorAll(itemSelector));
-                    const item = items[index];
+                    const item = index < items.length ? items[index] : null;
                     if (item) {
                         const target = item.querySelector(linkSpec.selector);
                         if (target) {
@@ -2087,64 +2323,142 @@
             }
             entry.link = link;
 
-            if (depth <= 0 || !link || !linkSpec || linkSpec.method === 'browser') {
+            // method 'browser' 为旧浏览器抓取方式（测试抓取不支持，跳过子页）；
+            // 旧快照兼容：'browser' 仍跳过；'playwright' 等其余值按同源/代理抓取
+            if (depth <= 0 || !linkSpec || linkSpec.method === 'browser') {
+                results.push(entry);
+                continue;
+            }
+            if (!link) {
+                // 有链接规则但记录无可用链接：产出条目并由面板渲染失败提示，
+                // 不静默丢弃（任务 3：失败条目必须可见）。
+                entry.error = 'no_link';
                 results.push(entry);
                 continue;
             }
 
-            let parsed;
-            try {
-                parsed = new URL(link);
-            } catch (error) {
-                parsed = null;
-            }
-            if (!parsed || parsed.origin !== location.origin) {
-                entry.error = 'cross_origin';
+            // 同源走页面 fetch，跨源（如列表页与子页不同域名）走 background 代理。
+            // 代理失败时 E_PERMISSION 映射为 need_permission（UI 据此提示重新授权）
+            const fetched = await fetchChildHtml(link);
+            if (!fetched.ok) {
+                entry.error = fetched.error === 'E_PERMISSION' ? 'need_permission' : fetched.error;
                 results.push(entry);
                 continue;
             }
-
-            try {
-                const response = await fetch(link, { credentials: 'same-origin', signal: AbortSignal.timeout(8000) });
-                if (!response.ok) {
-                    entry.error = `http_${response.status}`;
-                    results.push(entry);
-                    continue;
-                }
-                const html = await response.text();
-                const doc = new DOMParser().parseFromString(html, 'text/html');
-
-                const childFields = linkSpec.child_fields && typeof linkSpec.child_fields === 'object'
-                    ? linkSpec.child_fields
-                    : {};
-                const detail = {};
-                for (const [key, spec] of Object.entries(childFields)) {
-                    if (!spec || typeof spec !== 'object') continue;
-                    const { css, value } = spec;
-                    if (!css || typeof css !== 'string') continue;
-                    try {
-                        const el = doc.querySelector(css);
-                        if (!el) {
-                            detail[key] = '';
-                            continue;
-                        }
-                        if (typeof value === 'string' && value.toLowerCase() === '@href') {
-                            detail[key] = truncate(toAbsoluteUrl(el.getAttribute('href') || '', link));
-                        } else {
-                            detail[key] = extractToken(el, value);
-                        }
-                    } catch (error) {
-                        detail[key] = '';
-                    }
-                }
-                entry.detail = detail;
-            } catch (error) {
-                entry.error = String((error && error.message) || error);
-            }
+            const doc = new DOMParser().parseFromString(fetched.html, 'text/html');
+            const childFields = linkSpec.child_fields && typeof linkSpec.child_fields === 'object'
+                ? linkSpec.child_fields
+                : {};
+            entry.detail = extractChildFields(doc, childFields, fetched.base);
             results.push(entry);
         }
 
         return { ok: true, data: { records: results } };
+    }
+
+    // ===== Agent 工具（source-agent-tools 接入）=====
+    // 依赖 source-agent-tools.js 先行加载（manifest 顺序保证）：window.NWSSourceAgentTools。
+    function agentTools() {
+        return window.NWSSourceAgentTools || null;
+    }
+
+    /** agent 命令统一错误包装（与既有命令 { ok:false, error:{code,message} } 结构一致） */
+    function agentError(code, error) {
+        return { ok: false, error: { code, message: String((error && error.message) || error) } };
+    }
+
+    // 详情页采样短期缓存：Map<sampleSetId, Array<{url, doc}>>。只存解析后的
+    // Document，不回传给 panel；agentDispose 或过期清理删除。
+    const agentSampleCache = new Map();
+    let agentSampleSeq = 0;
+    const AGENT_SAMPLE_TTL_MS = 10 * 60 * 1000;
+
+    function cleanupAgentSamples() {
+        const now = Date.now();
+        for (const [id, entry] of agentSampleCache) {
+            if (!entry || now - entry.createdAt > AGENT_SAMPLE_TTL_MS) agentSampleCache.delete(id);
+        }
+    }
+
+    /**
+     * 抓取子页并推断字段：复用 fetchChildHtml（同源 fetch、跨源走 background
+     * 代理）+ DOMParser + NWSSourceAgentTools.inferDetailFields。
+     * 成功页存缓存（供 agentValidateDetails 使用），返回的 page 不携带 doc。
+     * @returns {Promise<{pages:Array, failures:Array}>}
+     */
+    async function fetchAgentDetailPages(urls) {
+        const tools = agentTools();
+        const pages = [];
+        const failures = [];
+        if (!tools) {
+            return { pages, failures: [{ url: '', code: 'E_UNAVAILABLE', message: 'NWSSourceAgentTools 未加载' }] };
+        }
+        cleanupAgentSamples();
+        for (const raw of urls) {
+            if (typeof raw !== 'string' || !raw.trim()) continue;
+            const url = raw.trim();
+            const fetched = await fetchChildHtml(url);
+            if (!fetched.ok) {
+                failures.push({ url: url, code: String(fetched.error || 'E_NETWORK'), message: '' });
+                continue;
+            }
+            let doc;
+            try {
+                doc = new DOMParser().parseFromString(fetched.html, 'text/html');
+            } catch (error) {
+                failures.push({ url: url, code: 'E_PARSE', message: String((error && error.message) || error) });
+                continue;
+            }
+            const inferred = tools.inferDetailFields(doc, fetched.base);
+            pages.push({ url: inferred.url || url, title: inferred.title, doc: doc });
+        }
+        return { pages, failures };
+    }
+
+    function agentFetchDetails(request) {
+        const opts = request && request.opts && typeof request.opts === 'object' ? request.opts : {};
+        const urls = Array.isArray(opts.urls) ? opts.urls.filter((u) => typeof u === 'string' && u.trim()) : [];
+        const limit = Number.isFinite(opts.limit) && opts.limit > 0 ? Math.floor(opts.limit) : 3;
+        if (urls.length === 0) {
+            return Promise.resolve({ ok: false, sampleSetId: null, pages: [], failures: [], origins: [] });
+        }
+        const picked = urls.slice(0, Math.min(limit, urls.length));
+        return fetchAgentDetailPages(picked).then(({ pages, failures }) => {
+            // 缓存只存 {url, doc}；回传 panel 的 pages 不带 doc
+            const sampleSetId = 's_' + (++agentSampleSeq) + '_' + Date.now();
+            agentSampleCache.set(sampleSetId, {
+                createdAt: Date.now(),
+                pages: pages.map((p) => ({ url: p.url, doc: p.doc }))
+            });
+            const origins = [];
+            for (const url of picked) {
+                let origin = '';
+                try {
+                    origin = new URL(url).origin;
+                } catch (error) {
+                    origin = '';
+                }
+                if (origin && !origins.includes(origin)) origins.push(origin);
+            }
+            const outPages = pages.map((p) => ({
+                url: p.url,
+                title: p.title,
+                field_candidates: agentTools().inferDetailFields(p.doc, p.url).field_candidates
+            }));
+            // 权限失败且成功页 <2：明确报 E_PERMISSION（含需授权的 origins）
+            const hasPermissionFailure = failures.some((f) => f.code === 'E_PERMISSION');
+            if (outPages.length < 2 && hasPermissionFailure) {
+                return {
+                    ok: false,
+                    sampleSetId: null,
+                    pages: outPages,
+                    failures,
+                    origins,
+                    error: { code: 'E_PERMISSION', origins }
+                };
+            }
+            return { ok: outPages.length > 0, sampleSetId, pages: outPages, failures, origins };
+        });
     }
 
     // ===== 消息分发 =====
@@ -2193,6 +2507,42 @@
                 return Promise.resolve(runTestCrawl(request)).catch((error) => (
                     { ok: false, error: { code: 'E_TEST_CONFIG', message: String((error && error.message) || error) } }
                 ));
+            // ===== Agent 工具命令（source-agent-tools 接入）=====
+            case 'agentPing':
+                return { ok: true, url: location.href, title: document.title };
+            case 'agentDiscover': {
+                const tools = agentTools();
+                if (!tools) return { ok: false, error: { code: 'E_UNAVAILABLE', message: 'NWSSourceAgentTools 未加载' } };
+                const opts = request && request.opts && typeof request.opts === 'object' ? request.opts : {};
+                return Promise.resolve().then(() => tools.discover(document, opts)).catch((error) => agentError('E_DISCOVER', error));
+            }
+            case 'agentValidateList': {
+                const tools = agentTools();
+                if (!tools) return { ok: false, error: { code: 'E_UNAVAILABLE', message: 'NWSSourceAgentTools 未加载' } };
+                const opts = request && request.opts && typeof request.opts === 'object' ? request.opts : {};
+                return Promise.resolve().then(() => tools.validateList(document, opts.plan)).catch((error) => agentError('E_VALIDATE_LIST', error));
+            }
+            case 'agentFetchDetails':
+                return Promise.resolve(agentFetchDetails(request)).catch((error) => (
+                    { ok: false, sampleSetId: null, pages: [], failures: [], origins: [], error: agentError('E_FETCH_DETAILS', error).error }
+                ));
+            case 'agentValidateDetails': {
+                const tools = agentTools();
+                if (!tools) return { ok: false, error: { code: 'E_UNAVAILABLE', message: 'NWSSourceAgentTools 未加载' } };
+                const opts = request && request.opts && typeof request.opts === 'object' ? request.opts : {};
+                const entry = agentSampleCache.get(opts.sampleSetId);
+                if (!entry || !Array.isArray(entry.pages) || entry.pages.length === 0) {
+                    return { ok: false, errors: ['sample set expired'], metrics: {} };
+                }
+                return Promise.resolve().then(() => tools.validateDetails(entry.pages, opts.childFields)).catch((error) => (
+                    { ok: false, errors: [String((error && error.message) || error)], metrics: {} }
+                ));
+            }
+            case 'agentDispose': {
+                const opts = request && request.opts && typeof request.opts === 'object' ? request.opts : {};
+                agentSampleCache.delete(opts.sampleSetId);
+                return { ok: true };
+            }
             default:
                 return { ok: false, error: 'unsupported_command' };
         }

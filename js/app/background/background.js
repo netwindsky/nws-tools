@@ -134,23 +134,41 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 // ===== 源导入（Hermes /api/sources/import）=====
 // token 从 chrome.storage.local 读取，仅存在于本函数作用域；任何日志都不得包含 token。
-// 成功返回 { ok:true, status, body }；HTTP 错误返回 { ok:false, status, body }；
-// 网络异常由调用方捕获为 { ok:false, error }。
+// 归一化：去除零宽字符与首尾空白，防止复制粘贴引入不可见字符导致 token 被拒。
+// 成功返回 { ok:true, status, body, diag }；HTTP 错误返回 { ok:false, status, body, diag }；
+// 缺 token 返回 { ok:false, error, diag }；网络异常由调用方捕获为 { ok:false, error }。
+// diag 只含请求 URL 与 token 长度/是否携带/认证方式 id，绝不含 token 明文、片段或哈希。
+// 认证契约：服务端契约只接受 `Authorization: Bearer`；其余 header 形式在服务端
+// `_bearer_token()` 处被判为无令牌，故不再协商，只发一次请求。
 const importHermesSource = async (payload) => {
     const stored = await chrome.storage.local.get(['hermesBaseUrl', 'hermesToken']);
-    const baseUrl = String(stored.hermesBaseUrl || 'http://127.0.0.1:9001').replace(/\/+$/, '');
-    const token = stored.hermesToken;
+    const baseUrl = String(stored.hermesBaseUrl || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().replace(/\/+$/, '') || 'http://127.0.0.1:9001';
+    const token = String(stored.hermesToken || '').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    const requestUrl = baseUrl + '/api/sources/import';
+    const diag = { url: requestUrl, tokenLength: token.length, hasToken: !!token, authScheme: null, authTried: [] };
     if (!token) {
-        return { ok: false, error: '缺少访问 Token，请先在「连接与导入」中保存 Token' };
+        return { ok: false, error: '缺少访问 Token，请先在扩展选项页的「抓取源设置 → Hermes 连接」中保存 Token', diag: diag };
     }
-    const response = await fetch(baseUrl + '/api/sources/import', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + token
-        },
-        body: JSON.stringify(payload || {})
-    });
+    diag.authScheme = 'bearer';
+    diag.authTried.push('bearer');
+
+    const TIMEOUT_MS = 10000;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    let response;
+    try {
+        response = await fetch(requestUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify(payload || {}),
+            signal: controller.signal
+        });
+    } catch (error) {
+        // 超时/网络异常按网络失败处理
+        return { ok: false, error: '网络错误或请求超时', diag: diag };
+    } finally {
+        clearTimeout(timer);
+    }
     let body = null;
     const text = await response.text();
     if (text) {
@@ -160,10 +178,9 @@ const importHermesSource = async (payload) => {
             body = { error: text.slice(0, 500) };
         }
     }
-    if (response.ok) {
-        return { ok: true, status: response.status, body: body };
-    }
-    return { ok: false, status: response.status, body: body };
+    return response.ok
+        ? { ok: true, status: response.status, body: body, diag: diag }
+        : { ok: false, status: response.status, body: body, diag: diag };
 };
 
 // ===== AI 辅助对话（OpenAI 兼容 /chat/completions 代理）=====
@@ -243,6 +260,95 @@ const aiChat = async (payload) => {
     return { ok: true, content };
 };
 
+// ===== 通用 GET 抓取代理（跨源子页 HTML）=====
+// 扩展页无 host_permissions（仅 optional_host_permissions），跨源抓取统一经
+// background 代理。约束：响应 HTML 与 cookie 不得出现在任何日志中；错误
+// message 只含状态/截断正文或固定描述。
+const FETCH_PAGE_TIMEOUT_MS = 8000;
+const FETCH_PAGE_TIMEOUT_MAX = 20000;
+const FETCH_PAGE_BODY_MAX = 300;
+
+const fetchPageHtml = async (payload) => {
+    const { url, timeoutMs } = payload || {};
+
+    let endpoint;
+    try {
+        endpoint = new URL(String(url || ''));
+    } catch (error) {
+        return { ok: false, error: { code: 'E_CONFIG', message: 'URL 缺失或无法解析' } };
+    }
+    if (endpoint.protocol !== 'http:' && endpoint.protocol !== 'https:') {
+        return { ok: false, error: { code: 'E_CONFIG', message: 'URL 协议必须为 http 或 https' } };
+    }
+
+    // timeoutMs 可选：默认 8000，上限 20000（越界钳制）；非法值直接报 E_CONFIG
+    let timeout = FETCH_PAGE_TIMEOUT_MS;
+    if (timeoutMs !== undefined && timeoutMs !== null) {
+        if (typeof timeoutMs !== 'number' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+            return { ok: false, error: { code: 'E_CONFIG', message: 'timeoutMs 必须为正数' } };
+        }
+        timeout = Math.min(timeoutMs, FETCH_PAGE_TIMEOUT_MAX);
+    }
+
+    // fetch 前先确认已授予该 origin 的 host 权限，未授予则不发起请求
+    const originPattern = endpoint.origin + '/*';
+    let granted;
+    try {
+        granted = await chrome.permissions.contains({ origins: [originPattern] });
+    } catch (error) {
+        return { ok: false, error: { code: 'E_UNKNOWN', message: String((error && error.message) || error) } };
+    }
+    if (!granted) {
+        return { ok: false, error: { code: 'E_PERMISSION', message: '缺少该网站访问权限，请在扩展页面重新触发操作并授权' } };
+    }
+
+    let response;
+    try {
+        response = await fetch(endpoint.href, {
+            method: 'GET',
+            credentials: 'include',
+            redirect: 'follow',
+            signal: AbortSignal.timeout(timeout),
+            headers: { 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' }
+        });
+    } catch (error) {
+        const name = error && error.name;
+        // AbortSignal.timeout 超时抛 TimeoutError；主动 abort 抛 AbortError
+        if (name === 'TimeoutError' || name === 'AbortError') {
+            return { ok: false, error: { code: 'E_TIMEOUT', message: '请求超时（' + timeout + ' ms）' } };
+        }
+        if (error instanceof TypeError) {
+            return { ok: false, error: { code: 'E_NETWORK', message: '网络错误，无法连接目标地址' } };
+        }
+        return { ok: false, error: { code: 'E_UNKNOWN', message: String((error && error.message) || error) } };
+    }
+
+    if (!response.ok) {
+        let bodyText = '';
+        try {
+            bodyText = await response.text();
+        } catch (error) {
+            bodyText = '';
+        }
+        return {
+            ok: false,
+            error: { code: 'E_HTTP', message: 'HTTP 状态 ' + response.status + '：' + bodyText.slice(0, FETCH_PAGE_BODY_MAX) }
+        };
+    }
+
+    let html = '';
+    try {
+        html = await response.text();
+    } catch (error) {
+        return { ok: false, error: { code: 'E_UNKNOWN', message: String((error && error.message) || error) } };
+    }
+    if (!html) {
+        return { ok: false, error: { code: 'E_EMPTY', message: '响应正文为空' } };
+    }
+    // finalUrl 为重定向后的最终 URL，调用方用它做相对链接绝对化的 base
+    return { ok: true, status: response.status, finalUrl: response.url, html };
+};
+
 // 处理来自content script的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // aiChat 的 payload 含 apikey 与 prompt 正文，禁止整体打印
@@ -296,6 +402,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     // AI 辅助：代理 OpenAI 兼容 /chat/completions（apikey 不打日志，仅异步响应一次）
     if (request.action === 'aiChat') {
         aiChat(request.payload)
+            .then((result) => sendResponse(result))
+            .catch((error) => sendResponse({ ok: false, error: { code: 'E_UNKNOWN', message: String((error && error.message) || error || '请求失败') } }));
+        return true; // 保持消息通道开放以支持异步响应
+    }
+
+    // 通用 GET 抓取代理（payload 仅含 url/timeoutMs，不打日志正文）
+    if (request.action === 'fetchPageHtml') {
+        fetchPageHtml(request.payload)
             .then((result) => sendResponse(result))
             .catch((error) => sendResponse({ ok: false, error: { code: 'E_UNKNOWN', message: String((error && error.message) || error || '请求失败') } }));
         return true; // 保持消息通道开放以支持异步响应

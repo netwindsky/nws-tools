@@ -12,6 +12,10 @@
     "contextMenus",
     "sidePanel"
   ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "optional_host_permissions": [
     "http://*/*",
     "https://*/*"
@@ -77,6 +81,7 @@
         "js/modules/features/element-highlighter/ElementHighlighterView.js",
         "js/modules/features/element-highlighter/ElementHighlighterModule.js",
         "js/main.js",
+        "js/app/content/source-agent-tools.js",
         "js/app/content/source-picker.js",
         "js/app/content/toolsbar/toolsbar.js"
       ],

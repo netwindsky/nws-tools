@@ -347,7 +347,10 @@
                             <label class="nws-row-title" for="crawler-token" data-i18n="label_crawler_token">访问 Token</label>
                             <p class="nws-row-desc" data-i18n="label_crawler_token_desc">用于导入请求的鉴权 Token，可选</p>
                         </div>
-                        <input type="password" class="nws-input" id="crawler-token" data-i18n-placeholder="placeholder_crawler_token" placeholder="访问 Token（可选）" autocomplete="off">
+                        <div class="nws-options-add-group">
+                            <input type="password" class="nws-input" id="crawler-token" data-i18n-placeholder="placeholder_crawler_token" placeholder="访问 Token（可选）" autocomplete="off">
+                            <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="crawler-token-toggle" aria-pressed="false" aria-controls="crawler-token" data-i18n="sb_token_show" data-i18n-title="sb_token_toggle_title">显示</button>
+                        </div>
                     </div>
 
                     <div class="nws-row">

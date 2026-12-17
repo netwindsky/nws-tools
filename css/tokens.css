@@ -4,6 +4,33 @@
  * 必须在所有其他 css 之前加载（manifest content_scripts 首位）。
  */
 
+/* ===== 盒模型（border-box）=====
+ * ui.css 的共享控件按 border-box 设计：.nws-input/.nws-select 的 width:100%
+ * 与 height 都应把左右 padding 和 1px 边框算进去，width:100% 才等于父容器列宽。
+ * 侧边面板（panel.css/crawler-sources.css）、popup、options 只加载 tokens.css
+ * + ui.css + 各自布局文件，没有全局重置（css/base.css、css/base-ui.css 未被任何
+ * 页面引用），这些控件实际渲染宽度因此为「列宽 + 左右 padding + 边框」≈ +26px，
+ * 在两列网格里越界压住右列；高度同理比声明值多 2px。
+ * .nws-switch input 也列入：它是 .nws-switch 内 position:absolute + inset:0 +
+ * width/height:100% 的透明 checkbox，border-box 才能保证点击区域与开关轨道重合。
+ * 这里点名「只出现在扩展自有 UI」的原语类，不用 `*` 通配重置：tokens.css 同时被
+ * manifest 注入任意宿主页面，通配重置会改写宿主元素盒模型（宿主自身多为
+ * content-box 布局），风险不可控；也不用裸 input/select/textarea 选择器，同样会
+ * 命中宿主表单。注入覆盖层（source-picker/image-downloader/enhanced-toolpanel）
+ * 已各自声明 border-box 或 all:initial 隔离，不依赖此处。
+ * .nws-modal-* 刻意不列入：.nws-modal-header/.nws-modal-body/.nws-modal-close
+ * 等类名被 enhanced-toolpanel.css 用于注入宿主页面的弹窗（带 padding、flex:1），
+ * 在 tokens.css 改盒模型会改动宿主弹窗的 padding/flex 计算。
+ * .nws-badge 不列入：无百分比宽度，不会越界。 */
+.nws-input,
+.nws-select,
+.nws-btn,
+.nws-toast,
+.nws-switch,
+.nws-switch input {
+    box-sizing: border-box;
+}
+
 :root {
     color-scheme: light dark;
 

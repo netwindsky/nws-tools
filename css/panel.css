@@ -541,13 +541,12 @@ body {
 
 .nws-sb-ai-result-list {
     margin: 0;
-    padding-left: 18px;
-    font-family: var(--nws-font-mono);
-    font-size: var(--nws-font-size-xs);
+    padding-left: var(--nws-space-3);
+    font-family: var(--nws-font-sans);
+    font-size: var(--nws-font-size-sm);
+    line-height: 1.6;
     color: var(--nws-ink-2);
     overflow-wrap: anywhere;
-    max-height: 160px;
-    overflow: auto;
 }
 
 .nws-sb-ai-result-hint {
@@ -566,8 +565,6 @@ body {
     border-radius: var(--nws-radius-sm);
     background: var(--nws-surface-2);
     scroll-margin-bottom: 64px;
-    max-height: 260px;
-    overflow: auto;
 }
 
 .nws-sb-ai-test-result[hidden] {

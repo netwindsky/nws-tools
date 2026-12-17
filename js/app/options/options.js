@@ -205,6 +205,20 @@ const bindCrawlerConnectionHandler = () => {
     });
 };
 
+const bindCrawlerTokenToggleHandler = () => {
+    const tokenInput = getEl('crawler-token');
+    const toggleBtn = getEl('crawler-token-toggle');
+    if (!tokenInput || !toggleBtn) return;
+    // Token 明文切换：只改输入 type 与按钮文案/aria，不触发 storage 写入
+    toggleBtn.addEventListener('click', () => {
+        const show = tokenInput.type === 'password';
+        tokenInput.type = show ? 'text' : 'password';
+        toggleBtn.textContent = show ? t('sb_token_hide', null, '隐藏') : t('sb_token_show', null, '显示');
+        toggleBtn.setAttribute('aria-pressed', String(show));
+        toggleBtn.setAttribute('title', t('sb_token_toggle_title', null, '显示或隐藏 Token'));
+    });
+};
+
 const CRAWLER_IMPORT_LIMIT = 20;
 
 const formatImportTime = (timestamp) => {
@@ -280,6 +294,7 @@ const bindCrawlerHistoryHandlers = () => {
 
 const bindCrawlerHandlers = () => {
     bindCrawlerConnectionHandler();
+    bindCrawlerTokenToggleHandler();
     bindCrawlerAiHandlers();
     bindCrawlerHistoryHandlers();
 };

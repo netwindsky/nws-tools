@@ -107,6 +107,7 @@
                     <textarea class="nws-sb-ai-intent" id="sbAiIntent" rows="2" data-i18n-placeholder="sb_ai_intent_placeholder" placeholder="可选：描述抓取需求，例如新闻列表、标题+链接+发布时间、每小时一次"></textarea>
                     <div class="nws-sb-ai-actions">
                         <button type="button" class="nws-btn nws-btn-primary" id="sbAiGenerate" data-i18n="sb_ai_generate">AI 生成并填充</button>
+                        <button type="button" class="nws-btn nws-btn-ghost" id="sbAiCancel" hidden data-i18n="sb_ai_cancel">取消</button>
                         <button type="button" class="nws-btn nws-btn-ghost" id="sbAiTest" data-i18n="sb_ai_test">测试抓取</button>
                         <button type="button" class="nws-btn nws-btn-ghost" id="sbAiNext" hidden data-i18n="sb_ai_next_preview">下一步：真实预览</button>
                         <button type="button" class="nws-btn nws-btn-ghost" id="sbAiUndo" hidden data-i18n="sb_ai_undo">撤销 AI 修改</button>
@@ -198,6 +199,7 @@
                     <p class="nws-sb-preview-count" id="sbPreviewCount" role="status" aria-live="polite"></p>
                     <p class="nws-field-error" data-sb-error="preview" hidden></p>
                     <p class="nws-field-error" id="sbPreviewError" hidden></p>
+                    <div class="nws-sb-preview-suggest" id="sbPreviewSuggest" role="status" aria-live="polite" hidden></div>
                     <div class="nws-sb-tablewrap" id="sbPreviewTableWrap" hidden>
                         <table class="nws-sb-table" id="sbPreviewTable"></table>
                     </div>
@@ -298,8 +300,8 @@
                         <span class="nws-field-label">抓取阶梯 *（至少一级）</span>
                         <div class="nws-sb-filtergrid" id="sbLadder" role="group" aria-label="抓取阶梯">
                             <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L1" checked><span>L1</span></label>
-                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L2"><span>L2</span></label>
-                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L3"><span>L3</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L2" checked><span>L2</span></label>
+                            <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L3" checked><span>L3</span></label>
                             <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L4"><span>L4</span></label>
                             <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L5"><span>L5</span></label>
                             <label class="nws-sb-filter-item"><input type="checkbox" data-ladder="L6"><span>L6</span></label>
@@ -412,20 +414,6 @@
                     </div>
                 </section>
 
-                <!-- 连接与导入 -->
-                <section class="nws-sb-group" data-sb-group="connect">
-                    <h2 class="nws-sb-group-title">10. 连接与导入</h2>
-                    <div class="nws-field">
-                        <label class="nws-field-label" for="sbBaseUrl">服务地址</label>
-                        <input type="url" class="nws-input nws-sb-mono" id="sbBaseUrl" autocomplete="off" placeholder="http://127.0.0.1:9001">
-                    </div>
-                    <div class="nws-field">
-                        <label class="nws-field-label" for="sbToken">访问 Token</label>
-                        <input type="password" class="nws-input" id="sbToken" autocomplete="off" placeholder="HERMES_EXTENSION_TOKEN">
-                    </div>
-                    <button type="button" class="nws-btn nws-btn-ghost" id="sbBtnSaveConn">保存连接</button>
-                </section>
-
                 <!-- 本次已导入（仅真实导入成功后写入本地） -->
                 <section class="nws-sb-group" id="sbLocalImports" hidden>
                     <h2 class="nws-sb-group-title">本次已导入（本地记录）</h2>
@@ -445,7 +433,7 @@
                             <span class="nws-sb-rp-jsonlabel">请求 JSON</span>
                             <button type="button" class="nws-btn nws-btn-ghost nws-btn-sm" id="sbRpCopy">复制请求 JSON</button>
                         </div>
-                        <pre class="nws-sb-rp-json nws-mono" id="sbRpJson" tabindex="0" role="region" aria-label="请求 JSON 预览"></pre>
+                        <pre class="nws-sb-rp-json" id="sbRpJson" tabindex="0" role="region" aria-label="请求 JSON 预览"></pre>
                     </div>
                 </section>
 
@@ -462,6 +450,7 @@
                 <div class="nws-sb-actions">
                     <button type="button" class="nws-btn nws-btn-ghost" id="sbResultCopy">复制请求 JSON</button>
                     <button type="button" class="nws-btn nws-btn-ghost" id="sbResultContinue">继续添加</button>
+                    <button type="button" class="nws-btn nws-btn-ghost" id="sbResultBack" data-i18n="sb_result_back">返回编辑</button>
                 </div>
             </div>
         </section>
@@ -482,6 +471,7 @@
     <script src="../js/utils/ui-i18n.js"></script>
     <script src="../js/utils/ai-config.js"></script>
     <script src="../js/app/panel/source-builder.js"></script>
+    <script src="../js/app/panel/source-agent-core.js"></script>
     <script src="../js/app/panel/source-ai.js"></script>
     <script src="../js/app/control-panel.js"></script>
 </body>
